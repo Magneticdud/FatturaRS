@@ -46,7 +46,12 @@ pub struct Modifiche {
 
 impl Modifiche {
     pub fn vuote(&self) -> bool {
-        !self.tutto && self.anagrafiche.is_empty() && self.articoli.is_empty() && self.documenti.is_empty() && self.movimenti.is_empty() && self.prima_nota.is_empty()
+        !self.tutto
+            && self.anagrafiche.is_empty()
+            && self.articoli.is_empty()
+            && self.documenti.is_empty()
+            && self.movimenti.is_empty()
+            && self.prima_nota.is_empty()
     }
 }
 
@@ -66,7 +71,10 @@ impl Default for Archivio {
             next_id: 1,
             cod_iva_default: "22".into(),
             progressivo_sdi: 0,
-            modifiche: Modifiche { tutto: true, ..Default::default() },
+            modifiche: Modifiche {
+                tutto: true,
+                ..Default::default()
+            },
         }
     }
 }
@@ -110,17 +118,29 @@ impl Archivio {
         if cod.is_empty() {
             return None;
         }
-        self.articoli.iter().find(|a| a.codice.eq_ignore_ascii_case(cod) || (!a.cod_barre.is_empty() && a.cod_barre == cod))
+        self.articoli
+            .iter()
+            .find(|a| a.codice.eq_ignore_ascii_case(cod) || (!a.cod_barre.is_empty() && a.cod_barre == cod))
     }
 
     /// Codice automatico di anagrafiche e articoli: numero successivo al più alto numerico
     pub fn prossimo_codice_anagrafica(&self) -> String {
-        let max = self.anagrafiche.iter().filter_map(|a| a.codice.parse::<u64>().ok()).max().unwrap_or(0);
+        let max = self
+            .anagrafiche
+            .iter()
+            .filter_map(|a| a.codice.parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
         format!("{:04}", max + 1)
     }
 
     pub fn prossimo_codice_articolo(&self) -> String {
-        let max = self.articoli.iter().filter_map(|a| a.codice.trim_start_matches("ART").parse::<u64>().ok()).max().unwrap_or(0);
+        let max = self
+            .articoli
+            .iter()
+            .filter_map(|a| a.codice.trim_start_matches("ART").parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
         format!("ART{:04}", max + 1)
     }
 
@@ -208,7 +228,10 @@ impl Archivio {
     }
 
     pub fn articolo_usato(&self, id: Id) -> bool {
-        self.documenti.iter().any(|d| d.righe.iter().any(|r| r.id_articolo == Some(id))) || self.movimenti.iter().any(|m| m.id_articolo == id)
+        self.documenti
+            .iter()
+            .any(|d| d.righe.iter().any(|r| r.id_articolo == Some(id)))
+            || self.movimenti.iter().any(|m| m.id_articolo == id)
     }
 
     // ---------------- documenti ----------------
@@ -230,7 +253,12 @@ impl Archivio {
         let gruppo = tipo.info().gruppo_numeraz;
         self.documenti
             .iter()
-            .filter(|d| d.id != escludi && d.tipo.info().gruppo_numeraz == gruppo && d.data.year() == anno && d.sezionale == sezionale)
+            .filter(|d| {
+                d.id != escludi
+                    && d.tipo.info().gruppo_numeraz == gruppo
+                    && d.data.year() == anno
+                    && d.sezionale == sezionale
+            })
             .map(|d| d.numero)
             .max()
             .unwrap_or(0)
@@ -241,7 +269,11 @@ impl Archivio {
     pub fn numero_duplicato(&self, d: &Documento) -> bool {
         let gruppo = d.tipo.info().gruppo_numeraz;
         self.documenti.iter().any(|x| {
-            x.id != d.id && x.tipo.info().gruppo_numeraz == gruppo && x.data.year() == d.data.year() && x.sezionale == d.sezionale && x.numero == d.numero
+            x.id != d.id
+                && x.tipo.info().gruppo_numeraz == gruppo
+                && x.data.year() == d.data.year()
+                && x.sezionale == d.sezionale
+                && x.numero == d.numero
         })
     }
 
@@ -334,12 +366,22 @@ impl Archivio {
             descrizione: art.descrizione.clone(),
             qta: 1.0,
             udm: art.udm.clone(),
-            prezzo_netto: if acquisto && art.costo > 0.0 { art.costo } else { art.prezzo_netto[0] },
+            prezzo_netto: if acquisto && art.costo > 0.0 {
+                art.costo
+            } else {
+                art.prezzo_netto[0]
+            },
             sconti: cliente.map(|c| c.sconti_default.clone()).unwrap_or_default(),
             cod_iva: cliente
                 .filter(|c| !c.cod_iva_default.is_empty())
                 .map(|c| c.cod_iva_default.clone())
-                .unwrap_or_else(|| if art.cod_iva.is_empty() { self.cod_iva_default.clone() } else { art.cod_iva.clone() }),
+                .unwrap_or_else(|| {
+                    if art.cod_iva.is_empty() {
+                        self.cod_iva_default.clone()
+                    } else {
+                        art.cod_iva.clone()
+                    }
+                }),
             ritenuta: self.azienda.usa_ritenuta,
             gia_movimentata: false,
             iva_forzata: None,
@@ -355,7 +397,11 @@ impl Archivio {
         }
         for s in &srcs {
             if !s.tipo.info().includibile_in.contains(&tipo) {
-                return Err(format!("{} non può essere incluso in {}", s.tipo.info().nome, tipo.info().nome));
+                return Err(format!(
+                    "{} non può essere incluso in {}",
+                    s.tipo.info().nome,
+                    tipo.info().nome
+                ));
             }
             if s.incluso_in.is_some() {
                 return Err(format!("{} è già stato incluso in un altro documento", s.titolo()));
@@ -436,11 +482,19 @@ impl Archivio {
         let mut out = Vec::new();
         for d in &self.documenti {
             let info = d.tipo.info();
-            for r in d.righe.iter().filter(|r| r.id_articolo == Some(id) && !r.gia_movimentata) {
+            for r in d
+                .righe
+                .iter()
+                .filter(|r| r.id_articolo == Some(id) && !r.gia_movimentata)
+            {
                 let q = r.qta * info.segno;
                 match info.magazzino {
-                    Magazzino::Scarico => out.push((d.data, format!("{} - {}", d.titolo(), d.cliente.denominazione), 0.0, q)),
-                    Magazzino::Carico => out.push((d.data, format!("{} - {}", d.titolo(), d.cliente.denominazione), q, 0.0)),
+                    Magazzino::Scarico => {
+                        out.push((d.data, format!("{} - {}", d.titolo(), d.cliente.denominazione), 0.0, q))
+                    }
+                    Magazzino::Carico => {
+                        out.push((d.data, format!("{} - {}", d.titolo(), d.cliente.denominazione), q, 0.0))
+                    }
                     _ => {}
                 }
             }
@@ -457,7 +511,9 @@ impl Archivio {
     /// Registra il pagamento di una scadenza e il relativo movimento di prima nota.
     pub fn segna_pagata(&mut self, id_doc: Id, idx: usize, data: NaiveDate, risorsa: &str) {
         let pn_id = self.alloc_id();
-        let Some(d) = self.documenti.iter_mut().find(|d| d.id == id_doc) else { return };
+        let Some(d) = self.documenti.iter_mut().find(|d| d.id == id_doc) else {
+            return;
+        };
         let Some(s) = d.scadenze.get_mut(idx) else { return };
         if s.pagata {
             return;
@@ -467,15 +523,29 @@ impl Archivio {
         let entrata_vendita = d.tipo.info().area == Area::Vendite;
         let storno = d.tipo.info().segno < 0.0;
         let importo = s.importo;
-        let (entrata, uscita) = if entrata_vendita != storno { (importo, 0.0) } else { (0.0, importo) };
+        let (entrata, uscita) = if entrata_vendita != storno {
+            (importo, 0.0)
+        } else {
+            (0.0, importo)
+        };
         let descr = format!("Pagamento {} - {}", d.titolo(), d.cliente.denominazione);
         self.modifiche.documenti.insert(id_doc);
         self.modifiche.prima_nota.insert(pn_id);
-        self.prima_nota.push(MovimentoPrimaNota { id: pn_id, data, descrizione: descr, risorsa: risorsa.into(), entrata, uscita, id_doc: Some(id_doc) });
+        self.prima_nota.push(MovimentoPrimaNota {
+            id: pn_id,
+            data,
+            descrizione: descr,
+            risorsa: risorsa.into(),
+            entrata,
+            uscita,
+            id_doc: Some(id_doc),
+        });
     }
 
     pub fn annulla_pagamento(&mut self, id_doc: Id, idx: usize) {
-        let Some(d) = self.documenti.iter_mut().find(|d| d.id == id_doc) else { return };
+        let Some(d) = self.documenti.iter_mut().find(|d| d.id == id_doc) else {
+            return;
+        };
         let Some(s) = d.scadenze.get_mut(idx) else { return };
         if !s.pagata {
             return;
@@ -484,18 +554,20 @@ impl Archivio {
         let data = s.data_pagamento.take();
         let importo = s.importo;
         self.modifiche.documenti.insert(id_doc);
-        if let Some(pos) = self
-            .prima_nota
-            .iter()
-            .position(|p| p.id_doc == Some(id_doc) && Some(p.data) == data && (p.entrata == importo || p.uscita == importo))
-        {
+        if let Some(pos) = self.prima_nota.iter().position(|p| {
+            p.id_doc == Some(id_doc) && Some(p.data) == data && (p.entrata == importo || p.uscita == importo)
+        }) {
             let r = self.prima_nota.remove(pos);
             self.modifiche.prima_nota.insert(r.id);
         }
     }
 
     pub fn saldo_risorsa(&self, risorsa: &str) -> f64 {
-        self.prima_nota.iter().filter(|p| p.risorsa == risorsa).map(|p| p.entrata - p.uscita).sum()
+        self.prima_nota
+            .iter()
+            .filter(|p| p.risorsa == risorsa)
+            .map(|p| p.entrata - p.uscita)
+            .sum()
     }
 
     // ---------------- analisi ----------------
@@ -503,7 +575,11 @@ impl Archivio {
     /// Fatturato per mese dell'anno (solo documenti fiscali di vendita, al netto delle note d'accredito)
     pub fn fatturato_mensile(&self, anno: i32) -> [f64; 12] {
         let mut out = [0.0; 12];
-        for d in self.documenti.iter().filter(|d| d.data.year() == anno && d.tipo.is_fattura_elettronica() && d.tipo.info().area == Area::Vendite) {
+        for d in self
+            .documenti
+            .iter()
+            .filter(|d| d.data.year() == anno && d.tipo.is_fattura_elettronica() && d.tipo.info().area == Area::Vendite)
+        {
             let t = self.totali(d);
             out[d.data.month0() as usize] += t.tot_netto * d.tipo.info().segno;
         }
@@ -513,7 +589,11 @@ impl Archivio {
     /// Fatturato per cliente (imponibile), ordinato decrescente
     pub fn fatturato_clienti(&self, anno: i32) -> Vec<(String, f64)> {
         let mut m: BTreeMap<String, f64> = BTreeMap::new();
-        for d in self.documenti.iter().filter(|d| d.data.year() == anno && d.tipo.is_fattura_elettronica() && d.tipo.info().area == Area::Vendite) {
+        for d in self
+            .documenti
+            .iter()
+            .filter(|d| d.data.year() == anno && d.tipo.is_fattura_elettronica() && d.tipo.info().area == Area::Vendite)
+        {
             *m.entry(d.cliente.denominazione.clone()).or_default() += self.totali(d).tot_netto * d.tipo.info().segno;
         }
         let mut v: Vec<_> = m.into_iter().collect();
@@ -524,10 +604,20 @@ impl Archivio {
     /// Prodotti più venduti: (descrizione, quantità, importo)
     pub fn venduto_articoli(&self, anno: i32) -> Vec<(String, f64, f64)> {
         let mut m: BTreeMap<String, (f64, f64)> = BTreeMap::new();
-        for d in self.documenti.iter().filter(|d| d.data.year() == anno && d.tipo.info().area == Area::Vendite && d.tipo.is_fattura_elettronica()) {
+        for d in self
+            .documenti
+            .iter()
+            .filter(|d| d.data.year() == anno && d.tipo.info().area == Area::Vendite && d.tipo.is_fattura_elettronica())
+        {
             let s = d.tipo.info().segno;
             for r in d.righe.iter().filter(|r| !r.cod_iva.is_empty()) {
-                let e = m.entry(if r.codice.is_empty() { r.descrizione.clone() } else { format!("{} {}", r.codice, r.descrizione) }).or_default();
+                let e = m
+                    .entry(if r.codice.is_empty() {
+                        r.descrizione.clone()
+                    } else {
+                        format!("{} {}", r.codice, r.descrizione)
+                    })
+                    .or_default();
                 e.0 += r.qta * s;
                 e.1 += importo_riga(r) * s;
             }
@@ -545,7 +635,14 @@ impl Archivio {
                 continue;
             }
             for (i, s) in d.scadenze.iter().enumerate() {
-                v.push((d.id, i, s.clone(), d.cliente.denominazione.clone(), d.titolo(), (d.tipo.info().area == Area::Vendite) != (d.tipo.info().segno < 0.0)));
+                v.push((
+                    d.id,
+                    i,
+                    s.clone(),
+                    d.cliente.denominazione.clone(),
+                    d.titolo(),
+                    (d.tipo.info().area == Area::Vendite) != (d.tipo.info().segno < 0.0),
+                ));
             }
         }
         v.sort_by_key(|x| x.2.data);

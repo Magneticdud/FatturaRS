@@ -71,7 +71,11 @@ pub fn home(app: &mut App, ui: &mut Ui) {
     let fatt: f64 = app.arc.fatturato_mensile(anno).iter().sum();
     let aperte = app.arc.scadenze_aperte();
     let da_incassare: f64 = aperte.iter().filter(|x| !x.2.pagata && x.5).map(|x| x.2.importo).sum();
-    let scaduto: f64 = aperte.iter().filter(|x| !x.2.pagata && x.5 && x.2.data < oggi).map(|x| x.2.importo).sum();
+    let scaduto: f64 = aperte
+        .iter()
+        .filter(|x| !x.2.pagata && x.5 && x.2.data < oggi)
+        .map(|x| x.2.importo)
+        .sum();
     let da_pagare: f64 = aperte.iter().filter(|x| !x.2.pagata && !x.5).map(|x| x.2.importo).sum();
     ui.horizontal(|ui| {
         card(ui, &format!("Fatturato {anno} (imponibile)"), euro(fatt), BLU);
@@ -101,7 +105,11 @@ pub fn home(app: &mut App, ui: &mut Ui) {
                 ui.label(RichText::new("Nessun documento: vai in Vendite e premi Nuovo.").color(GRIGIO));
             }
             if let Some(d) = apri {
-                let s = if d.tipo.info().area == Area::Vendite { Sezione::Vendite } else { Sezione::Acquisti };
+                let s = if d.tipo.info().area == Area::Vendite {
+                    Sezione::Vendite
+                } else {
+                    Sezione::Acquisti
+                };
                 if s == Sezione::Vendite {
                     app.tipo_vendite = d.tipo;
                 } else {
@@ -120,17 +128,30 @@ pub fn home(app: &mut App, ui: &mut Ui) {
                     let col = if s.data < oggi { ROSSO } else { Color32::BLACK };
                     ui.label(RichText::new(data_it(s.data)).color(col));
                     ui.label(cli);
-                    ui.label(RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo))).color(if *incasso { VERDE } else { ARANCIO }));
+                    ui.label(
+                        RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo)))
+                            .color(if *incasso { VERDE } else { ARANCIO }),
+                    );
                     ui.end_row();
                 }
             });
             ui.add_space(6.0);
             let g = app.arc.giacenze();
-            let sotto: Vec<_> = app.arc.articoli.iter().filter(|a| a.gestione_magazzino && g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0) < a.scorta_min).collect();
+            let sotto: Vec<_> = app
+                .arc
+                .articoli
+                .iter()
+                .filter(|a| a.gestione_magazzino && g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0) < a.scorta_min)
+                .collect();
             if !sotto.is_empty() {
                 ui.label(RichText::new("Prodotti sotto scorta").strong().color(ROSSO));
                 for a in sotto.iter().take(6) {
-                    ui.label(format!("{}  {}  (giacenza {})", a.codice, a.descrizione, fattura_core::stampa::qta(g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0))));
+                    ui.label(format!(
+                        "{}  {}  (giacenza {})",
+                        a.codice,
+                        a.descrizione,
+                        fattura_core::stampa::qta(g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0))
+                    ));
                 }
             }
         });
@@ -146,12 +167,19 @@ pub fn magazzino(app: &mut App, ui: &mut Ui) {
     scheda(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Movimento manuale").strong().color(BLU));
-            let nome = st.mov_art.and_then(|id| app.arc.articolo(id)).map(|a| format!("{} {}", a.codice, a.descrizione)).unwrap_or_else(|| "(prodotto)".into());
-            egui::ComboBox::from_id_salt("mov_art").width(260.0).selected_text(nome).show_ui(ui, |ui| {
-                for a in app.arc.articoli.iter().filter(|a| a.gestione_magazzino) {
-                    ui.selectable_value(&mut st.mov_art, Some(a.id), format!("{} {}", a.codice, a.descrizione));
-                }
-            });
+            let nome = st
+                .mov_art
+                .and_then(|id| app.arc.articolo(id))
+                .map(|a| format!("{} {}", a.codice, a.descrizione))
+                .unwrap_or_else(|| "(prodotto)".into());
+            egui::ComboBox::from_id_salt("mov_art")
+                .width(260.0)
+                .selected_text(nome)
+                .show_ui(ui, |ui| {
+                    for a in app.arc.articoli.iter().filter(|a| a.gestione_magazzino) {
+                        ui.selectable_value(&mut st.mov_art, Some(a.id), format!("{} {}", a.codice, a.descrizione));
+                    }
+                });
             data(ui, egui::Id::unique("mov_data"), &mut st.mov_data);
             ui.selectable_value(&mut st.mov_carico, true, "Carico");
             ui.selectable_value(&mut st.mov_carico, false, "Scarico");
@@ -186,28 +214,50 @@ pub fn magazzino(app: &mut App, ui: &mut Ui) {
         scheda(ui, |ui| {
             ui.set_width(660.0);
             ui.label(RichText::new("Giacenze").strong().color(BLU));
-            egui::ScrollArea::vertical().id_salt("giac").max_height(ui.available_height() - 10.0).show(ui, |ui| {
-                egui::Grid::new("giac_g").striped(true).num_columns(7).show(ui, |ui| {
-                    for h in ["Codice", "Descrizione", "Caricata", "Scaricata", "Giacenza", "Impegnata", "Disponibile"] {
-                        ui.label(RichText::new(h).strong().color(BLU));
-                    }
-                    ui.end_row();
-                    for a in app.arc.articoli.iter().filter(|a| a.gestione_magazzino) {
-                        let x = g.get(&a.id).cloned().unwrap_or_default();
-                        if ui.selectable_label(app.stato.mov_art == Some(a.id), &a.codice).clicked() {
-                            app.stato.mov_art = Some(a.id);
+            egui::ScrollArea::vertical()
+                .id_salt("giac")
+                .max_height(ui.available_height() - 10.0)
+                .show(ui, |ui| {
+                    egui::Grid::new("giac_g").striped(true).num_columns(7).show(ui, |ui| {
+                        for h in [
+                            "Codice",
+                            "Descrizione",
+                            "Caricata",
+                            "Scaricata",
+                            "Giacenza",
+                            "Impegnata",
+                            "Disponibile",
+                        ] {
+                            ui.label(RichText::new(h).strong().color(BLU));
                         }
-                        ui.label(&a.descrizione);
-                        ui.label(fattura_core::stampa::qta(x.caricata));
-                        ui.label(fattura_core::stampa::qta(x.scaricata));
-                        let col = if x.giacenza() < a.scorta_min { ROSSO } else { Color32::BLACK };
-                        ui.label(RichText::new(fattura_core::stampa::qta(x.giacenza())).strong().color(col));
-                        ui.label(fattura_core::stampa::qta(x.impegnata));
-                        ui.label(fattura_core::stampa::qta(x.disponibile()));
                         ui.end_row();
-                    }
+                        for a in app.arc.articoli.iter().filter(|a| a.gestione_magazzino) {
+                            let x = g.get(&a.id).cloned().unwrap_or_default();
+                            if ui
+                                .selectable_label(app.stato.mov_art == Some(a.id), &a.codice)
+                                .clicked()
+                            {
+                                app.stato.mov_art = Some(a.id);
+                            }
+                            ui.label(&a.descrizione);
+                            ui.label(fattura_core::stampa::qta(x.caricata));
+                            ui.label(fattura_core::stampa::qta(x.scaricata));
+                            let col = if x.giacenza() < a.scorta_min {
+                                ROSSO
+                            } else {
+                                Color32::BLACK
+                            };
+                            ui.label(
+                                RichText::new(fattura_core::stampa::qta(x.giacenza()))
+                                    .strong()
+                                    .color(col),
+                            );
+                            ui.label(fattura_core::stampa::qta(x.impegnata));
+                            ui.label(fattura_core::stampa::qta(x.disponibile()));
+                            ui.end_row();
+                        }
+                    });
                 });
-            });
         });
         scheda(ui, |ui| {
             ui.set_width(ui.available_width().max(300.0));
@@ -222,8 +272,16 @@ pub fn magazzino(app: &mut App, ui: &mut Ui) {
                         for (d, s, c, sc) in app.arc.movimenti_articolo(id) {
                             ui.label(data_it(d));
                             ui.label(s);
-                            ui.label(if c != 0.0 { fattura_core::stampa::qta(c) } else { String::new() });
-                            ui.label(if sc != 0.0 { fattura_core::stampa::qta(sc) } else { String::new() });
+                            ui.label(if c != 0.0 {
+                                fattura_core::stampa::qta(c)
+                            } else {
+                                String::new()
+                            });
+                            ui.label(if sc != 0.0 {
+                                fattura_core::stampa::qta(sc)
+                            } else {
+                                String::new()
+                            });
                             ui.end_row();
                         }
                     });
@@ -240,17 +298,22 @@ pub fn scadenze(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         titolo_sezione(ui, "Pagamenti e scadenze");
         ui.add_space(20.0);
-        for (i, n) in ["Da incassare", "Da pagare", "Scaduti", "Pagati", "Tutti"].iter().enumerate() {
+        for (i, n) in ["Da incassare", "Da pagare", "Scaduti", "Pagati", "Tutti"]
+            .iter()
+            .enumerate()
+        {
             ui.selectable_value(&mut app.filtro_scad, i as u8, *n);
         }
         ui.separator();
         ui.label("Data pagamento");
         data(ui, egui::Id::unique("pag_data"), &mut app.stato.pag_data);
-        egui::ComboBox::from_id_salt("pag_ris").selected_text(app.stato.pag_risorsa.clone()).show_ui(ui, |ui| {
-            for r in &app.arc.risorse {
-                ui.selectable_value(&mut app.stato.pag_risorsa, r.clone(), r);
-            }
-        });
+        egui::ComboBox::from_id_salt("pag_ris")
+            .selected_text(app.stato.pag_risorsa.clone())
+            .show_ui(ui, |ui| {
+                for r in &app.arc.risorse {
+                    ui.selectable_value(&mut app.stato.pag_risorsa, r.clone(), r);
+                }
+            });
     });
     ui.add_space(6.0);
     let elenco = app.arc.scadenze_aperte();
@@ -258,44 +321,72 @@ pub fn scadenze(app: &mut App, ui: &mut Ui) {
     let mut azione: Option<(u64, usize, bool)> = None;
     let mut tot = 0.0;
     scheda(ui, |ui| {
-        egui::ScrollArea::both().auto_shrink([false, false]).max_height(ui.available_height() - 30.0).show(ui, |ui| {
-            egui::Grid::new("scad_g").striped(true).num_columns(6).min_col_width(70.0).show(ui, |ui| {
-                for h in ["Scadenza", "Documento", "Cliente / Fornitore", "Importo", "Stato", ""] {
-                    ui.label(RichText::new(h).strong().color(BLU));
-                }
-                ui.end_row();
-                for (id, idx, s, cli, tit, incasso) in &elenco {
-                    let ok = match f {
-                        0 => *incasso && !s.pagata,
-                        1 => !*incasso && !s.pagata,
-                        2 => !s.pagata && s.data < oggi,
-                        3 => s.pagata,
-                        _ => true,
-                    };
-                    if !ok {
-                        continue;
-                    }
-                    tot += s.importo;
-                    let col = if !s.pagata && s.data < oggi { ROSSO } else { Color32::BLACK };
-                    ui.label(RichText::new(data_it(s.data)).color(col));
-                    ui.label(tit);
-                    ui.label(cli);
-                    ui.label(RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo))).strong().color(if *incasso { VERDE } else { ARANCIO }));
-                    if s.pagata {
-                        ui.label(RichText::new(format!("Pagata il {}", s.data_pagamento.map(data_it).unwrap_or_default())).color(VERDE));
-                        if ui.small_button("Annulla pagamento").clicked() {
-                            azione = Some((*id, *idx, false));
+        egui::ScrollArea::both()
+            .auto_shrink([false, false])
+            .max_height(ui.available_height() - 30.0)
+            .show(ui, |ui| {
+                egui::Grid::new("scad_g")
+                    .striped(true)
+                    .num_columns(6)
+                    .min_col_width(70.0)
+                    .show(ui, |ui| {
+                        for h in ["Scadenza", "Documento", "Cliente / Fornitore", "Importo", "Stato", ""] {
+                            ui.label(RichText::new(h).strong().color(BLU));
                         }
-                    } else {
-                        ui.label(if s.data < oggi { RichText::new("Scaduta").color(ROSSO) } else { RichText::new("Da pagare").color(GRIGIO) });
-                        if ui.small_button(if *incasso { "✔ Incassata" } else { "✔ Pagata" }).clicked() {
-                            azione = Some((*id, *idx, true));
+                        ui.end_row();
+                        for (id, idx, s, cli, tit, incasso) in &elenco {
+                            let ok = match f {
+                                0 => *incasso && !s.pagata,
+                                1 => !*incasso && !s.pagata,
+                                2 => !s.pagata && s.data < oggi,
+                                3 => s.pagata,
+                                _ => true,
+                            };
+                            if !ok {
+                                continue;
+                            }
+                            tot += s.importo;
+                            let col = if !s.pagata && s.data < oggi {
+                                ROSSO
+                            } else {
+                                Color32::BLACK
+                            };
+                            ui.label(RichText::new(data_it(s.data)).color(col));
+                            ui.label(tit);
+                            ui.label(cli);
+                            ui.label(
+                                RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo)))
+                                    .strong()
+                                    .color(if *incasso { VERDE } else { ARANCIO }),
+                            );
+                            if s.pagata {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Pagata il {}",
+                                        s.data_pagamento.map(data_it).unwrap_or_default()
+                                    ))
+                                    .color(VERDE),
+                                );
+                                if ui.small_button("Annulla pagamento").clicked() {
+                                    azione = Some((*id, *idx, false));
+                                }
+                            } else {
+                                ui.label(if s.data < oggi {
+                                    RichText::new("Scaduta").color(ROSSO)
+                                } else {
+                                    RichText::new("Da pagare").color(GRIGIO)
+                                });
+                                if ui
+                                    .small_button(if *incasso { "✔ Incassata" } else { "✔ Pagata" })
+                                    .clicked()
+                                {
+                                    azione = Some((*id, *idx, true));
+                                }
+                            }
+                            ui.end_row();
                         }
-                    }
-                    ui.end_row();
-                }
+                    });
             });
-        });
         ui.separator();
         ui.label(RichText::new(format!("Totale elenco: {}", euro(tot))).strong());
     });
@@ -323,15 +414,21 @@ pub fn prima_nota(app: &mut App, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Nuovo movimento").strong().color(BLU));
                 data(ui, egui::Id::unique("pn_data"), &mut st.pn_data);
-                ui.add(egui::TextEdit::singleline(&mut st.pn_descr).hint_text("Descrizione").desired_width(260.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut st.pn_descr)
+                        .hint_text("Descrizione")
+                        .desired_width(260.0),
+                );
                 ui.selectable_value(&mut st.pn_entrata, true, "Entrata");
                 ui.selectable_value(&mut st.pn_entrata, false, "Uscita");
                 importo(ui, &mut st.pn_importo);
-                egui::ComboBox::from_id_salt("pn_ris").selected_text(st.pn_risorsa.clone()).show_ui(ui, |ui| {
-                    for r in &app.arc.risorse {
-                        ui.selectable_value(&mut st.pn_risorsa, r.clone(), r);
-                    }
-                });
+                egui::ComboBox::from_id_salt("pn_ris")
+                    .selected_text(st.pn_risorsa.clone())
+                    .show_ui(ui, |ui| {
+                        for r in &app.arc.risorse {
+                            ui.selectable_value(&mut st.pn_risorsa, r.clone(), r);
+                        }
+                    });
                 if pulsante_primario(ui, "Registra") {
                     registra = true;
                 }
@@ -371,27 +468,39 @@ pub fn prima_nota(app: &mut App, ui: &mut Ui) {
     let mut elimina = None;
     scheda(ui, |ui| {
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new("pn_g").striped(true).num_columns(6).min_col_width(70.0).show(ui, |ui| {
-                for h in ["Data", "Descrizione", "Risorsa", "Entrate", "Uscite", ""] {
-                    ui.label(RichText::new(h).strong().color(BLU));
-                }
-                ui.end_row();
-                for m in &elenco {
-                    ui.label(data_it(m.data));
-                    ui.label(&m.descrizione);
-                    ui.label(&m.risorsa);
-                    ui.label(if m.entrata != 0.0 { RichText::new(euro(m.entrata)).color(VERDE) } else { RichText::new("") });
-                    ui.label(if m.uscita != 0.0 { RichText::new(euro(m.uscita)).color(ROSSO) } else { RichText::new("") });
-                    if m.id_doc.is_none() {
-                        if ui.small_button("🗑").clicked() {
-                            elimina = Some(m.id);
-                        }
-                    } else {
-                        ui.label(RichText::new("da pagamento").small().color(GRIGIO));
+            egui::Grid::new("pn_g")
+                .striped(true)
+                .num_columns(6)
+                .min_col_width(70.0)
+                .show(ui, |ui| {
+                    for h in ["Data", "Descrizione", "Risorsa", "Entrate", "Uscite", ""] {
+                        ui.label(RichText::new(h).strong().color(BLU));
                     }
                     ui.end_row();
-                }
-            });
+                    for m in &elenco {
+                        ui.label(data_it(m.data));
+                        ui.label(&m.descrizione);
+                        ui.label(&m.risorsa);
+                        ui.label(if m.entrata != 0.0 {
+                            RichText::new(euro(m.entrata)).color(VERDE)
+                        } else {
+                            RichText::new("")
+                        });
+                        ui.label(if m.uscita != 0.0 {
+                            RichText::new(euro(m.uscita)).color(ROSSO)
+                        } else {
+                            RichText::new("")
+                        });
+                        if m.id_doc.is_none() {
+                            if ui.small_button("🗑").clicked() {
+                                elimina = Some(m.id);
+                            }
+                        } else {
+                            ui.label(RichText::new("da pagamento").small().color(GRIGIO));
+                        }
+                        ui.end_row();
+                    }
+                });
         });
     });
     if let Some(id) = elimina {
@@ -414,28 +523,53 @@ pub fn analisi(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         card(ui, &format!("Fatturato {}", app.anno), euro(tot), BLU);
         card(ui, &format!("Fatturato {}", app.anno - 1), euro(tot_p), GRIGIO);
-        let var = if tot_p != 0.0 { format!("{} %", fmt_num((tot / tot_p - 1.0) * 100.0, 1)) } else { "-".into() };
+        let var = if tot_p != 0.0 {
+            format!("{} %", fmt_num((tot / tot_p - 1.0) * 100.0, 1))
+        } else {
+            "-".into()
+        };
         card(ui, "Variazione", var, if tot >= tot_p { VERDE } else { ROSSO });
     });
     ui.add_space(8.0);
     scheda(ui, |ui| {
         ui.label(RichText::new("Fatturato mensile (imponibile)").strong().color(BLU));
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(900.0), 220.0), egui::Sense::hover());
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width().min(900.0), 220.0), egui::Sense::hover());
         let p = ui.painter_at(rect);
         let max = mesi.iter().chain(prec.iter()).cloned().fold(1.0, f64::max);
         let w = rect.width() / 12.0;
-        let nomi = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
+        let nomi = [
+            "Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic",
+        ];
         for i in 0..12 {
             let x0 = rect.left() + i as f32 * w;
             let base = rect.bottom() - 18.0;
             let hh = |v: f64| ((v.max(0.0) / max) as f32) * (rect.height() - 40.0);
-            let r1 = egui::Rect::from_min_max(egui::pos2(x0 + w * 0.18, base - hh(prec[i])), egui::pos2(x0 + w * 0.46, base));
-            let r2 = egui::Rect::from_min_max(egui::pos2(x0 + w * 0.5, base - hh(mesi[i])), egui::pos2(x0 + w * 0.82, base));
+            let r1 = egui::Rect::from_min_max(
+                egui::pos2(x0 + w * 0.18, base - hh(prec[i])),
+                egui::pos2(x0 + w * 0.46, base),
+            );
+            let r2 = egui::Rect::from_min_max(
+                egui::pos2(x0 + w * 0.5, base - hh(mesi[i])),
+                egui::pos2(x0 + w * 0.82, base),
+            );
             p.rect_filled(r1, 2.0, Color32::from_rgb(0xc0, 0xcc, 0xdc));
             p.rect_filled(r2, 2.0, BLU);
-            p.text(egui::pos2(x0 + w / 2.0, rect.bottom() - 8.0), egui::Align2::CENTER_CENTER, nomi[i], egui::FontId::proportional(12.0), GRIGIO);
+            p.text(
+                egui::pos2(x0 + w / 2.0, rect.bottom() - 8.0),
+                egui::Align2::CENTER_CENTER,
+                nomi[i],
+                egui::FontId::proportional(12.0),
+                GRIGIO,
+            );
             if mesi[i] > 0.0 {
-                p.text(egui::pos2(x0 + w * 0.66, base - hh(mesi[i]) - 8.0), egui::Align2::CENTER_CENTER, format!("{:.0}", mesi[i]), egui::FontId::proportional(10.0), BLU);
+                p.text(
+                    egui::pos2(x0 + w * 0.66, base - hh(mesi[i]) - 8.0),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{:.0}", mesi[i]),
+                    egui::FontId::proportional(10.0),
+                    BLU,
+                );
             }
         }
         ui.horizontal(|ui| {
@@ -477,8 +611,17 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         titolo_sezione(ui, "Impostazioni");
         ui.add_space(20.0);
-        for (i, n) in ["Azienda", "Opzioni fiscali", "Codici Iva", "Pagamenti", "Archivio"].iter().enumerate() {
-            if ui.add(egui::Button::selectable(app.stato.imp_tab == i as u8, RichText::new(*n).strong())).clicked() {
+        for (i, n) in ["Azienda", "Opzioni fiscali", "Codici Iva", "Pagamenti", "Archivio"]
+            .iter()
+            .enumerate()
+        {
+            if ui
+                .add(egui::Button::selectable(
+                    app.stato.imp_tab == i as u8,
+                    RichText::new(*n).strong(),
+                ))
+                .clicked()
+            {
                 app.stato.imp_tab = i as u8;
             }
         }
@@ -489,87 +632,132 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
         0 => {
             let az = &mut app.arc.azienda;
             scheda(ui, |ui| {
-                egui::Grid::new("az").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    let mut r = |ui: &mut Ui, k: &str, v: &mut String, w: f32| {
-                        ui.label(k);
-                        if testo(ui, v, w).lost_focus() {
-                            cambiato = true;
-                        }
-                        ui.end_row();
-                    };
-                    r(ui, "Ragione sociale", &mut az.nome, 340.0);
-                    r(ui, "Ragione sociale (2ª riga)", &mut az.nome2, 340.0);
-                    r(ui, "Indirizzo", &mut az.indirizzo, 340.0);
-                    r(ui, "CAP", &mut az.cap, 70.0);
-                    r(ui, "Città", &mut az.citta, 220.0);
-                    r(ui, "Provincia", &mut az.prov, 40.0);
-                    r(ui, "Nazione", &mut az.nazione, 40.0);
-                    r(ui, "Partita IVA", &mut az.partita_iva, 160.0);
-                    r(ui, "Codice fiscale", &mut az.codice_fiscale, 200.0);
-                    r(ui, "Telefono", &mut az.tel, 200.0);
-                    r(ui, "E-mail", &mut az.email, 260.0);
-                    r(ui, "PEC", &mut az.pec, 260.0);
-                    r(ui, "Registro imprese / REA", &mut az.registro_imprese, 260.0);
-                    r(ui, "IBAN", &mut az.iban, 300.0);
-                });
+                egui::Grid::new("az")
+                    .num_columns(2)
+                    .spacing([10.0, 6.0])
+                    .show(ui, |ui| {
+                        let mut r = |ui: &mut Ui, k: &str, v: &mut String, w: f32| {
+                            ui.label(k);
+                            if testo(ui, v, w).lost_focus() {
+                                cambiato = true;
+                            }
+                            ui.end_row();
+                        };
+                        r(ui, "Ragione sociale", &mut az.nome, 340.0);
+                        r(ui, "Ragione sociale (2ª riga)", &mut az.nome2, 340.0);
+                        r(ui, "Indirizzo", &mut az.indirizzo, 340.0);
+                        r(ui, "CAP", &mut az.cap, 70.0);
+                        r(ui, "Città", &mut az.citta, 220.0);
+                        r(ui, "Provincia", &mut az.prov, 40.0);
+                        r(ui, "Nazione", &mut az.nazione, 40.0);
+                        r(ui, "Partita IVA", &mut az.partita_iva, 160.0);
+                        r(ui, "Codice fiscale", &mut az.codice_fiscale, 200.0);
+                        r(ui, "Telefono", &mut az.tel, 200.0);
+                        r(ui, "E-mail", &mut az.email, 260.0);
+                        r(ui, "PEC", &mut az.pec, 260.0);
+                        r(ui, "Registro imprese / REA", &mut az.registro_imprese, 260.0);
+                        r(ui, "IBAN", &mut az.iban, 300.0);
+                    });
             });
         }
         1 => {
             let az = &mut app.arc.azienda;
             scheda(ui, |ui| {
-                egui::Grid::new("fisc").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-                    ui.label("Regime fiscale");
-                    egui::ComboBox::from_id_salt("rf").width(300.0).selected_text(az.regime_fiscale.clone()).show_ui(ui, |ui| {
-                        for (c, n) in [("RF01", "Ordinario"), ("RF02", "Contribuenti minimi"), ("RF19", "Regime forfettario")] {
-                            if ui.selectable_value(&mut az.regime_fiscale, c.to_string(), format!("{c} - {n}")).changed() {
-                                cambiato = true;
-                            }
-                        }
+                egui::Grid::new("fisc")
+                    .num_columns(2)
+                    .spacing([10.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.label("Regime fiscale");
+                        egui::ComboBox::from_id_salt("rf")
+                            .width(300.0)
+                            .selected_text(az.regime_fiscale.clone())
+                            .show_ui(ui, |ui| {
+                                for (c, n) in [
+                                    ("RF01", "Ordinario"),
+                                    ("RF02", "Contribuenti minimi"),
+                                    ("RF19", "Regime forfettario"),
+                                ] {
+                                    if ui
+                                        .selectable_value(&mut az.regime_fiscale, c.to_string(), format!("{c} - {n}"))
+                                        .changed()
+                                    {
+                                        cambiato = true;
+                                    }
+                                }
+                            });
+                        ui.end_row();
+                        ui.label("Ritenuta d'acconto");
+                        ui.horizontal(|ui| {
+                            cambiato |= ui
+                                .checkbox(&mut az.usa_ritenuta, "Applica nei nuovi documenti")
+                                .changed();
+                            cambiato |= percentuale(ui, &mut az.perc_ritenuta_default).changed();
+                            ui.label("su");
+                            cambiato |= percentuale(ui, &mut az.perc_imponibile_ritenuta).changed();
+                            ui.label("dell'imponibile");
+                        });
+                        ui.end_row();
+                        ui.label("Cassa previdenziale / rivalsa");
+                        ui.horizontal(|ui| {
+                            cambiato |= ui
+                                .checkbox(&mut az.usa_cassa_prev, "Applica nei nuovi documenti")
+                                .changed();
+                            cambiato |= percentuale(ui, &mut az.perc_cassa_prev_default).changed();
+                            ui.label("Tipo");
+                            cambiato |= testo(ui, &mut az.tipo_cassa_prev, 60.0).changed();
+                        });
+                        ui.end_row();
+                        ui.label("Bollo virtuale");
+                        ui.horizontal(|ui| {
+                            cambiato |= ui
+                                .checkbox(&mut az.proponi_bollo, "Proponi oltre € 77,47 non soggetti a Iva")
+                                .changed();
+                            cambiato |= importo(ui, &mut az.importo_bollo).changed();
+                        });
+                        ui.end_row();
+                        ui.label("Codice Iva predefinito");
+                        egui::ComboBox::from_id_salt("ivadef")
+                            .selected_text(app.arc.cod_iva_default.clone())
+                            .show_ui(ui, |ui| {
+                                for c in &app.arc.codici_iva {
+                                    cambiato |= ui
+                                        .selectable_value(
+                                            &mut app.arc.cod_iva_default,
+                                            c.codice.clone(),
+                                            format!("{} - {}", c.codice, c.descrizione),
+                                        )
+                                        .changed();
+                                }
+                            });
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label("Ritenuta d'acconto");
-                    ui.horizontal(|ui| {
-                        cambiato |= ui.checkbox(&mut az.usa_ritenuta, "Applica nei nuovi documenti").changed();
-                        cambiato |= percentuale(ui, &mut az.perc_ritenuta_default).changed();
-                        ui.label("su");
-                        cambiato |= percentuale(ui, &mut az.perc_imponibile_ritenuta).changed();
-                        ui.label("dell'imponibile");
-                    });
-                    ui.end_row();
-                    ui.label("Cassa previdenziale / rivalsa");
-                    ui.horizontal(|ui| {
-                        cambiato |= ui.checkbox(&mut az.usa_cassa_prev, "Applica nei nuovi documenti").changed();
-                        cambiato |= percentuale(ui, &mut az.perc_cassa_prev_default).changed();
-                        ui.label("Tipo");
-                        cambiato |= testo(ui, &mut az.tipo_cassa_prev, 60.0).changed();
-                    });
-                    ui.end_row();
-                    ui.label("Bollo virtuale");
-                    ui.horizontal(|ui| {
-                        cambiato |= ui.checkbox(&mut az.proponi_bollo, "Proponi oltre € 77,47 non soggetti a Iva").changed();
-                        cambiato |= importo(ui, &mut az.importo_bollo).changed();
-                    });
-                    ui.end_row();
-                    ui.label("Codice Iva predefinito");
-                    egui::ComboBox::from_id_salt("ivadef").selected_text(app.arc.cod_iva_default.clone()).show_ui(ui, |ui| {
-                        for c in &app.arc.codici_iva {
-                            cambiato |= ui.selectable_value(&mut app.arc.cod_iva_default, c.codice.clone(), format!("{} - {}", c.codice, c.descrizione)).changed();
-                        }
-                    });
-                    ui.end_row();
-                });
             });
         }
         2 => {
             let mut elimina = None;
             scheda(ui, |ui| {
                 if pulsante(ui, "+ Nuovo codice Iva") {
-                    app.arc.codici_iva.push(CodiceIva { codice: format!("C{}", app.arc.codici_iva.len() + 1), descrizione: "Nuovo".into(), perc: 0.0, classe: ClasseIva::Imponibile, natura: String::new(), riferimento_normativo: String::new() });
+                    app.arc.codici_iva.push(CodiceIva {
+                        codice: format!("C{}", app.arc.codici_iva.len() + 1),
+                        descrizione: "Nuovo".into(),
+                        perc: 0.0,
+                        classe: ClasseIva::Imponibile,
+                        natura: String::new(),
+                        riferimento_normativo: String::new(),
+                    });
                     cambiato = true;
                 }
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                     egui::Grid::new("iva_g").striped(true).num_columns(7).show(ui, |ui| {
-                        for h in ["Codice", "Descrizione", "%", "Tipo", "Natura (FE)", "Riferimento normativo", ""] {
+                        for h in [
+                            "Codice",
+                            "Descrizione",
+                            "%",
+                            "Tipo",
+                            "Natura (FE)",
+                            "Riferimento normativo",
+                            "",
+                        ] {
                             ui.label(RichText::new(h).strong().color(BLU));
                         }
                         ui.end_row();
@@ -577,11 +765,13 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                             cambiato |= testo(ui, &mut c.codice, 50.0).changed();
                             cambiato |= testo(ui, &mut c.descrizione, 220.0).changed();
                             cambiato |= percentuale(ui, &mut c.perc).changed();
-                            egui::ComboBox::from_id_salt(("cl", i)).selected_text(c.classe.label()).show_ui(ui, |ui| {
-                                for k in ClasseIva::ALL {
-                                    cambiato |= ui.selectable_value(&mut c.classe, k, k.label()).changed();
-                                }
-                            });
+                            egui::ComboBox::from_id_salt(("cl", i))
+                                .selected_text(c.classe.label())
+                                .show_ui(ui, |ui| {
+                                    for k in ClasseIva::ALL {
+                                        cambiato |= ui.selectable_value(&mut c.classe, k, k.label()).changed();
+                                    }
+                                });
                             cambiato |= testo(ui, &mut c.natura, 50.0).changed();
                             cambiato |= testo(ui, &mut c.riferimento_normativo, 260.0).changed();
                             if ui.small_button("🗑").clicked() {
@@ -594,7 +784,12 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
             });
             if let Some(i) = elimina {
                 let cod = app.arc.codici_iva[i].codice.clone();
-                if app.arc.documenti.iter().any(|d| d.righe.iter().any(|r| r.cod_iva == cod)) {
+                if app
+                    .arc
+                    .documenti
+                    .iter()
+                    .any(|d| d.righe.iter().any(|r| r.cod_iva == cod))
+                {
                     app.errore("Codice usato nei documenti: non si può eliminare");
                 } else {
                     app.arc.codici_iva.remove(i);
@@ -606,24 +801,37 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
             let mut elimina = None;
             scheda(ui, |ui| {
                 if pulsante(ui, "+ Nuovo pagamento") {
-                    app.arc.pagamenti.push(Pagamento { nome: "Nuovo pagamento".into(), categoria: "Bonifico".into(), rate: vec![Rata { giorni: 30, perc: 100.0, fine_mese: true }] });
+                    app.arc.pagamenti.push(Pagamento {
+                        nome: "Nuovo pagamento".into(),
+                        categoria: "Bonifico".into(),
+                        rate: vec![Rata {
+                            giorni: 30,
+                            perc: 100.0,
+                            fine_mese: true,
+                        }],
+                    });
                     cambiato = true;
                 }
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                     for (i, p) in app.arc.pagamenti.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             cambiato |= testo(ui, &mut p.nome, 220.0).changed();
-                            egui::ComboBox::from_id_salt(("pc", i)).selected_text(p.categoria.clone()).show_ui(ui, |ui| {
-                                for c in fattura_core::defaults::CATEGORIE_PAGAMENTO {
-                                    cambiato |= ui.selectable_value(&mut p.categoria, c.to_string(), c).changed();
-                                }
-                            });
+                            egui::ComboBox::from_id_salt(("pc", i))
+                                .selected_text(p.categoria.clone())
+                                .show_ui(ui, |ui| {
+                                    for c in fattura_core::defaults::CATEGORIE_PAGAMENTO {
+                                        cambiato |= ui.selectable_value(&mut p.categoria, c.to_string(), c).changed();
+                                    }
+                                });
                             let mut rimuovi = None;
                             for (j, r) in p.rate.iter_mut().enumerate() {
                                 ui.separator();
                                 ui.label(format!("Rata {}:", j + 1));
                                 let mut g = r.giorni as f64;
-                                if ui.add(egui::DragValue::new(&mut g).range(0.0..=720.0).speed(0.0).suffix(" gg")).changed() {
+                                if ui
+                                    .add(egui::DragValue::new(&mut g).range(0.0..=720.0).speed(0.0).suffix(" gg"))
+                                    .changed()
+                                {
                                     r.giorni = g as i64;
                                     cambiato = true;
                                 }
@@ -639,7 +847,11 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                             }
                             if p.rate.len() < 8 && ui.small_button("+ rata").clicked() {
                                 let g = p.rate.last().map(|r| r.giorni + 30).unwrap_or(0);
-                                p.rate.push(Rata { giorni: g, perc: 0.0, fine_mese: true });
+                                p.rate.push(Rata {
+                                    giorni: g,
+                                    perc: 0.0,
+                                    fine_mese: true,
+                                });
                                 let n = p.rate.len() as f64;
                                 for r in &mut p.rate {
                                     r.perc = 100.0 / n;
@@ -661,7 +873,12 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
         _ => {
             scheda(ui, |ui| {
                 ui.label(RichText::new("Archivio in uso").strong().color(BLU));
-                ui.label(app.percorso.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "(non salvato)".into()));
+                ui.label(
+                    app.percorso
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_else(|| "(non salvato)".into()),
+                );
                 ui.add_space(4.0);
                 let righe_db: Vec<(&str, i64)> = app.store.as_ref().map(|s| s.conteggi()).unwrap_or_default();
                 egui::Grid::new("db_info").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {

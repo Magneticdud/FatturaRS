@@ -29,14 +29,32 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
     egui::Panel::left(if vendite { "tipi_v" } else { "tipi_a" })
         .exact_size(225.0)
         .resizable(false)
-        .frame(egui::Frame::new().fill(Color32::WHITE).stroke(egui::Stroke::new(1.0, Color32::from_rgb(0xc8, 0xd3, 0xe0))).inner_margin(6).corner_radius(4))
+        .frame(
+            egui::Frame::new()
+                .fill(Color32::WHITE)
+                .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0xc8, 0xd3, 0xe0)))
+                .inner_margin(6)
+                .corner_radius(4),
+        )
         .show(ui, |ui| {
-            ui.label(RichText::new(if vendite { "Vendite" } else { "Acquisti" }).strong().color(BLU));
+            ui.label(
+                RichText::new(if vendite { "Vendite" } else { "Acquisti" })
+                    .strong()
+                    .color(BLU),
+            );
             ui.separator();
             for t in tipi {
-                let n = app.arc.documenti.iter().filter(|d| d.tipo == *t && (app.tutti_anni || d.data.year() == app.anno)).count();
+                let n = app
+                    .arc
+                    .documenti
+                    .iter()
+                    .filter(|d| d.tipo == *t && (app.tutti_anni || d.data.year() == app.anno))
+                    .count();
                 let txt = format!("{}  ({})", t.info().plurale, n);
-                if ui.add_sized([ui.available_width(), 24.0], egui::Button::selectable(tipo == *t, txt)).clicked() {
+                if ui
+                    .add_sized([ui.available_width(), 24.0], egui::Button::selectable(tipo == *t, txt))
+                    .clicked()
+                {
                     if vendite {
                         app.tipo_vendite = *t;
                     } else {
@@ -57,7 +75,11 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
             app.doc_ui = StatoDoc::default();
             app.editor = Editor::Documento(Box::new(d));
         }
-        let sel: Vec<Documento> = app.sel_docs.iter().filter_map(|id| app.arc.documento(*id).cloned()).collect();
+        let sel: Vec<Documento> = app
+            .sel_docs
+            .iter()
+            .filter_map(|id| app.arc.documento(*id).cloned())
+            .collect();
         let uno = sel.len() == 1;
         ui.add_enabled_ui(uno, |ui| {
             if pulsante(ui, "✏ Modifica") {
@@ -89,7 +111,10 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         ui.add_enabled_ui(!sel.is_empty(), |ui| {
             if pulsante(ui, "🗑 Elimina") {
                 let ids: Vec<u64> = sel.iter().map(|d| d.id).collect();
-                app.conferma = Some((format!("Eliminare {} documento/i selezionato/i?", ids.len()), Azione::EliminaDocumenti(ids)));
+                app.conferma = Some((
+                    format!("Eliminare {} documento/i selezionato/i?", ids.len()),
+                    Azione::EliminaDocumenti(ids),
+                ));
             }
             let incl = tipo.info().includibile_in;
             if !incl.is_empty() {
@@ -129,7 +154,11 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
             ui.add(egui::DragValue::new(&mut app.anno).range(2000..=2100));
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(egui::TextEdit::singleline(&mut app.cerca).hint_text("🔍 Cerca cliente, numero...").desired_width(220.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut app.cerca)
+                    .hint_text("🔍 Cerca cliente, numero...")
+                    .desired_width(220.0),
+            );
         });
     });
     ui.add_space(4.0);
@@ -139,7 +168,12 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         .documenti
         .iter()
         .filter(|d| d.tipo == tipo && (app.tutti_anni || d.data.year() == app.anno))
-        .filter(|d| contiene(&format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note), &app.cerca))
+        .filter(|d| {
+            contiene(
+                &format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note),
+                &app.cerca,
+            )
+        })
         .collect();
     elenco.sort_by(|a, b| b.data.cmp(&a.data).then(b.numero.cmp(&a.numero)));
     let righe: Vec<(Documento, fattura_core::calc::Totali, String)> = elenco
@@ -156,55 +190,83 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
     ui.vertical(|ui| {
         scheda(ui, |ui| {
             let h = ui.available_height() - 36.0;
-            egui::ScrollArea::both().auto_shrink([false, false]).max_height(h).show(ui, |ui| {
-                egui::Grid::new("docs").striped(true).num_columns(7).min_col_width(60.0).show(ui, |ui| {
-                    for h in ["Numero", "Data", if vendite { "Cliente" } else { "Fornitore" }, "Città", "Imponibile", "Totale", "Stato"] {
-                        ui.label(RichText::new(h).strong().color(BLU));
-                    }
-                    ui.end_row();
-                    for (d, t, stato) in &righe {
-                        let sel = app.sel_docs.contains(&d.id);
-                        let r = ui.selectable_label(sel, RichText::new(d.numero_completo()).strong());
-                        ui.label(data_it(d.data));
-                        let r2 = ui.selectable_label(sel, &d.cliente.denominazione);
-                        ui.label(&d.cliente.citta);
-                        ui.label(euro(t.tot_netto));
-                        ui.label(RichText::new(euro(t.tot_doc)).strong());
-                        let col = if stato.starts_with("Pagat") || stato.starts_with("Evas") || stato.starts_with("Inclus") { VERDE } else if stato.starts_with("Scadut") { ROSSO } else { GRIGIO };
-                        ui.label(RichText::new(stato).color(col));
-                        ui.end_row();
-                        tot_imp += t.tot_netto;
-                        tot_doc += t.tot_doc;
-                        for rr in [&r, &r2] {
-                            if rr.clicked() {
-                                let multi = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-                                if multi {
-                                    if sel {
-                                        app.sel_docs.retain(|x| *x != d.id);
-                                    } else {
-                                        app.sel_docs.push(d.id);
-                                    }
+            egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .max_height(h)
+                .show(ui, |ui| {
+                    egui::Grid::new("docs")
+                        .striped(true)
+                        .num_columns(7)
+                        .min_col_width(60.0)
+                        .show(ui, |ui| {
+                            for h in [
+                                "Numero",
+                                "Data",
+                                if vendite { "Cliente" } else { "Fornitore" },
+                                "Città",
+                                "Imponibile",
+                                "Totale",
+                                "Stato",
+                            ] {
+                                ui.label(RichText::new(h).strong().color(BLU));
+                            }
+                            ui.end_row();
+                            for (d, t, stato) in &righe {
+                                let sel = app.sel_docs.contains(&d.id);
+                                let r = ui.selectable_label(sel, RichText::new(d.numero_completo()).strong());
+                                ui.label(data_it(d.data));
+                                let r2 = ui.selectable_label(sel, &d.cliente.denominazione);
+                                ui.label(&d.cliente.citta);
+                                ui.label(euro(t.tot_netto));
+                                ui.label(RichText::new(euro(t.tot_doc)).strong());
+                                let col = if stato.starts_with("Pagat")
+                                    || stato.starts_with("Evas")
+                                    || stato.starts_with("Inclus")
+                                {
+                                    VERDE
+                                } else if stato.starts_with("Scadut") {
+                                    ROSSO
                                 } else {
-                                    app.sel_docs = vec![d.id];
+                                    GRIGIO
+                                };
+                                ui.label(RichText::new(stato).color(col));
+                                ui.end_row();
+                                tot_imp += t.tot_netto;
+                                tot_doc += t.tot_doc;
+                                for rr in [&r, &r2] {
+                                    if rr.clicked() {
+                                        let multi = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+                                        if multi {
+                                            if sel {
+                                                app.sel_docs.retain(|x| *x != d.id);
+                                            } else {
+                                                app.sel_docs.push(d.id);
+                                            }
+                                        } else {
+                                            app.sel_docs = vec![d.id];
+                                        }
+                                    }
+                                    if rr.double_clicked() {
+                                        apri = Some(d.clone());
+                                    }
                                 }
                             }
-                            if rr.double_clicked() {
-                                apri = Some(d.clone());
-                            }
-                        }
+                        });
+                    if righe.is_empty() {
+                        ui.label(RichText::new("Nessun documento. Premi \"Nuovo\" per crearne uno.").color(GRIGIO));
                     }
                 });
-                if righe.is_empty() {
-                    ui.label(RichText::new("Nessun documento. Premi \"Nuovo\" per crearne uno.").color(GRIGIO));
-                }
-            });
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{} documenti", righe.len())).color(GRIGIO));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(format!("Totale {}", euro(tot_doc))).strong());
                     ui.label(format!("Imponibile {}", euro(tot_imp)));
-                    ui.label(RichText::new("Ctrl+clic per selezionarne più di uno").small().color(GRIGIO));
+                    ui.label(
+                        RichText::new("Ctrl+clic per selezionarne più di uno")
+                            .small()
+                            .color(GRIGIO),
+                    );
                 });
             });
         });
@@ -239,7 +301,12 @@ fn stato_doc(app: &App, d: &Documento) -> String {
 
 pub fn stampa(app: &mut App, d: &Documento) {
     let html = fattura_core::stampa::documento_html(&app.arc, d);
-    let p = crate::sistema::file_temporaneo(&format!("{}_{}_{}.html", d.tipo.info().breve, d.numero_completo(), d.data.format("%Y%m%d")));
+    let p = crate::sistema::file_temporaneo(&format!(
+        "{}_{}_{}.html",
+        d.tipo.info().breve,
+        d.numero_completo(),
+        d.data.format("%Y%m%d")
+    ));
     match std::fs::write(&p, html) {
         Ok(_) => match crate::sistema::apri_file(&p) {
             Ok(_) => app.info("Anteprima di stampa aperta nel browser (Ctrl+P per stampare o salvare in PDF)"),
@@ -258,7 +325,11 @@ pub fn esporta_xml(app: &mut App, d: &Documento) {
     let prog = app.arc.progressivo_sdi + 1;
     let xml = fattura_core::fatturapa::genera_xml(&app.arc, d, prog);
     let nome = fattura_core::fatturapa::nome_file(&app.arc, prog);
-    if let Some(p) = rfd::FileDialog::new().set_file_name(&nome).add_filter("Fattura elettronica", &["xml"]).save_file() {
+    if let Some(p) = rfd::FileDialog::new()
+        .set_file_name(&nome)
+        .add_filter("Fattura elettronica", &["xml"])
+        .save_file()
+    {
         match std::fs::write(&p, xml) {
             Ok(_) => {
                 app.arc.progressivo_sdi = prog;
@@ -271,7 +342,9 @@ pub fn esporta_xml(app: &mut App, d: &Documento) {
 }
 
 fn scheda_documento(app: &mut App, ui: &mut Ui) {
-    let Editor::Documento(doc) = &mut app.editor else { return };
+    let Editor::Documento(doc) = &mut app.editor else {
+        return;
+    };
     let mut d: Documento = (**doc).clone();
     let info = d.tipo.info();
     let vendita = info.area == Area::Vendite;
@@ -314,33 +387,36 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
             scheda(ui, |ui| {
                 ui.set_width(276.0);
                 ui.label(RichText::new("Totali").strong().color(BLU));
-                egui::Grid::new("tot").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
-                    let r = |ui: &mut Ui, k: &str, v: f64, forte: bool| {
-                        ui.label(k);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let t = RichText::new(euro(v));
-                            ui.label(if forte { t.strong().size(16.0) } else { t });
-                        });
-                        ui.end_row();
-                    };
-                    r(ui, "Totale merce/servizi", tot.totale_merce, false);
-                    if tot.cassa_prev != 0.0 {
-                        r(ui, "Contributo cassa", tot.cassa_prev, false);
-                    }
-                    if tot.spese != 0.0 {
-                        r(ui, "Spese", tot.spese, false);
-                    }
-                    r(ui, "Imponibile", tot.tot_netto, false);
-                    r(ui, "Iva", tot.tot_iva, false);
-                    if tot.bollo != 0.0 {
-                        r(ui, "Bollo", tot.bollo, false);
-                    }
-                    r(ui, "Totale documento", tot.tot_doc, true);
-                    if tot.ritenuta != 0.0 {
-                        r(ui, "Ritenuta d'acconto", -tot.ritenuta, false);
-                        r(ui, "Netto a pagare", tot.netto_a_pagare, true);
-                    }
-                });
+                egui::Grid::new("tot")
+                    .num_columns(2)
+                    .spacing([10.0, 4.0])
+                    .show(ui, |ui| {
+                        let r = |ui: &mut Ui, k: &str, v: f64, forte: bool| {
+                            ui.label(k);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let t = RichText::new(euro(v));
+                                ui.label(if forte { t.strong().size(16.0) } else { t });
+                            });
+                            ui.end_row();
+                        };
+                        r(ui, "Totale merce/servizi", tot.totale_merce, false);
+                        if tot.cassa_prev != 0.0 {
+                            r(ui, "Contributo cassa", tot.cassa_prev, false);
+                        }
+                        if tot.spese != 0.0 {
+                            r(ui, "Spese", tot.spese, false);
+                        }
+                        r(ui, "Imponibile", tot.tot_netto, false);
+                        r(ui, "Iva", tot.tot_iva, false);
+                        if tot.bollo != 0.0 {
+                            r(ui, "Bollo", tot.bollo, false);
+                        }
+                        r(ui, "Totale documento", tot.tot_doc, true);
+                        if tot.ritenuta != 0.0 {
+                            r(ui, "Ritenuta d'acconto", -tot.ritenuta, false);
+                            r(ui, "Netto a pagare", tot.netto_a_pagare, true);
+                        }
+                    });
                 ui.separator();
                 ui.label(RichText::new("Riepilogo Iva").strong().color(BLU));
                 egui::Grid::new("riep").striped(true).num_columns(3).show(ui, |ui| {
@@ -357,7 +433,13 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                 });
                 if tot.bollo_suggerito && !d.bollo_addebitato {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(format!("Importi non soggetti a Iva oltre € 77,47: è dovuto il bollo ({}).", euro(d.bollo_virtuale))).color(ARANCIO));
+                    ui.label(
+                        RichText::new(format!(
+                            "Importi non soggetti a Iva oltre € 77,47: è dovuto il bollo ({}).",
+                            euro(d.bollo_virtuale)
+                        ))
+                        .color(ARANCIO),
+                    );
                     if ui.button("Applica bollo").clicked() {
                         d.bollo_addebitato = true;
                     }
@@ -369,11 +451,14 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                     ui.set_width(276.0);
                     ui.label(RichText::new("Pagamento").strong().color(BLU));
                     let prima = d.pagamento.clone();
-                    egui::ComboBox::from_id_salt("pag_doc").width(250.0).selected_text(d.pagamento.clone()).show_ui(ui, |ui| {
-                        for p in &arc.pagamenti {
-                            ui.selectable_value(&mut d.pagamento, p.nome.clone(), &p.nome);
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("pag_doc")
+                        .width(250.0)
+                        .selected_text(d.pagamento.clone())
+                        .show_ui(ui, |ui| {
+                            for p in &arc.pagamenti {
+                                ui.selectable_value(&mut d.pagamento, p.nome.clone(), &p.nome);
+                            }
+                        });
                     let somma: f64 = d.scadenze.iter().map(|s| s.importo).sum();
                     let differenza = (somma - tot.netto_a_pagare).abs() > 0.005;
                     if prima != d.pagamento || (differenza && !d.scadenze.iter().any(|s| s.pagata)) {
@@ -388,159 +473,237 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                         }
                     });
                     if differenza && d.scadenze.iter().any(|s| s.pagata) {
-                        ui.label(RichText::new("Le scadenze non corrispondono al totale (alcune risultano già pagate).").color(ROSSO).small());
+                        ui.label(
+                            RichText::new("Le scadenze non corrispondono al totale (alcune risultano già pagate).")
+                                .color(ROSSO)
+                                .small(),
+                        );
                     }
                 });
             }
         });
 
-    egui::CentralPanel::default_margins().frame(egui::Frame::new()).show(ui, |ui| {
-        scheda(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Numero");
-                let mut n = d.numero as f64;
-                if ui.add(egui::DragValue::new(&mut n).range(1.0..=999999.0).speed(0.0).fixed_decimals(0)).changed() {
-                    d.numero = n as u32;
-                }
-                testo(ui, &mut d.sezionale, 40.0).on_hover_text("Sezionale (es. /A)");
-                ui.label("del");
-                let prima = d.data;
-                data(ui, egui::Id::unique("data_doc"), &mut d.data);
-                if prima.year() != d.data.year() && d.id == 0 {
-                    d.numero = arc.prossimo_numero(d.tipo, d.data.year(), &d.sezionale, d.id);
-                }
-                if prima != d.data && !d.scadenze.iter().any(|s| s.pagata) {
-                    arc.ricalcola_scadenze(&mut d);
-                }
-                if arc.numero_duplicato(&d) {
-                    ui.label(RichText::new("⚠ numero già usato").color(ROSSO));
-                }
-                ui.separator();
-                ui.label(if vendita { "Cliente" } else { "Fornitore" });
-                let elenco: Vec<(u64, String, String)> = arc
-                    .anagrafiche
-                    .iter()
-                    .filter(|a| if vendita { a.tipo.is_cliente() } else { a.tipo.is_fornitore() })
-                    .filter(|a| contiene(&a.denominazione, &st.cerca_cliente))
-                    .map(|a| (a.id, a.denominazione.clone(), a.citta.clone()))
-                    .collect();
-                let mut scelto: Option<u64> = None;
-                egui::ComboBox::from_id_salt("cliente_doc")
-                    .width(300.0)
-                    .selected_text(if d.cliente.denominazione.is_empty() { "(scegli...)".to_string() } else { d.cliente.denominazione.clone() })
-                    .show_ui(ui, |ui| {
-                        ui.add(egui::TextEdit::singleline(&mut st.cerca_cliente).hint_text("cerca..."));
-                        for (id, n, c) in elenco.iter().take(200) {
-                            if ui.selectable_label(d.id_anagrafica == Some(*id), format!("{n}  ·  {c}")).clicked() {
-                                scelto = Some(*id);
+    egui::CentralPanel::default_margins()
+        .frame(egui::Frame::new())
+        .show(ui, |ui| {
+            scheda(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Numero");
+                    let mut n = d.numero as f64;
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut n)
+                                .range(1.0..=999999.0)
+                                .speed(0.0)
+                                .fixed_decimals(0),
+                        )
+                        .changed()
+                    {
+                        d.numero = n as u32;
+                    }
+                    testo(ui, &mut d.sezionale, 40.0).on_hover_text("Sezionale (es. /A)");
+                    ui.label("del");
+                    let prima = d.data;
+                    data(ui, egui::Id::unique("data_doc"), &mut d.data);
+                    if prima.year() != d.data.year() && d.id == 0 {
+                        d.numero = arc.prossimo_numero(d.tipo, d.data.year(), &d.sezionale, d.id);
+                    }
+                    if prima != d.data && !d.scadenze.iter().any(|s| s.pagata) {
+                        arc.ricalcola_scadenze(&mut d);
+                    }
+                    if arc.numero_duplicato(&d) {
+                        ui.label(RichText::new("⚠ numero già usato").color(ROSSO));
+                    }
+                    ui.separator();
+                    ui.label(if vendita { "Cliente" } else { "Fornitore" });
+                    let elenco: Vec<(u64, String, String)> = arc
+                        .anagrafiche
+                        .iter()
+                        .filter(|a| {
+                            if vendita {
+                                a.tipo.is_cliente()
+                            } else {
+                                a.tipo.is_fornitore()
                             }
-                        }
-                    });
-                if let Some(id) = scelto {
-                    arc.imposta_cliente(&mut d, id);
-                    arc.ricalcola_scadenze(&mut d);
+                        })
+                        .filter(|a| contiene(&a.denominazione, &st.cerca_cliente))
+                        .map(|a| (a.id, a.denominazione.clone(), a.citta.clone()))
+                        .collect();
+                    let mut scelto: Option<u64> = None;
+                    egui::ComboBox::from_id_salt("cliente_doc")
+                        .width(300.0)
+                        .selected_text(if d.cliente.denominazione.is_empty() {
+                            "(scegli...)".to_string()
+                        } else {
+                            d.cliente.denominazione.clone()
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.add(egui::TextEdit::singleline(&mut st.cerca_cliente).hint_text("cerca..."));
+                            for (id, n, c) in elenco.iter().take(200) {
+                                if ui
+                                    .selectable_label(d.id_anagrafica == Some(*id), format!("{n}  ·  {c}"))
+                                    .clicked()
+                                {
+                                    scelto = Some(*id);
+                                }
+                            }
+                        });
+                    if let Some(id) = scelto {
+                        arc.imposta_cliente(&mut d, id);
+                        arc.ricalcola_scadenze(&mut d);
+                    }
+                });
+                if !d.cliente.denominazione.is_empty() {
+                    ui.label(
+                        RichText::new(format!(
+                            "{}   P.IVA {}   C.F. {}",
+                            d.cliente.indirizzo_completo(),
+                            d.cliente.partita_iva,
+                            d.cliente.codice_fiscale
+                        ))
+                        .small()
+                        .color(GRIGIO),
+                    );
                 }
             });
-            if !d.cliente.denominazione.is_empty() {
-                ui.label(RichText::new(format!("{}   P.IVA {}   C.F. {}", d.cliente.indirizzo_completo(), d.cliente.partita_iva, d.cliente.codice_fiscale)).small().color(GRIGIO));
-            }
-        });
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            for (i, n) in ["Righe", if info.trasporto { "Trasporto" } else { "Destinazione" }, "Note e opzioni"].iter().enumerate() {
-                if ui.add(egui::Button::selectable(st.tab == i as u8, RichText::new(*n).strong())).clicked() {
-                    st.tab = i as u8;
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                for (i, n) in [
+                    "Righe",
+                    if info.trasporto { "Trasporto" } else { "Destinazione" },
+                    "Note e opzioni",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    if ui
+                        .add(egui::Button::selectable(st.tab == i as u8, RichText::new(*n).strong()))
+                        .clicked()
+                    {
+                        st.tab = i as u8;
+                    }
                 }
-            }
-        });
-        match st.tab {
-            0 => righe_ui(ui, arc, st, &mut d, vendita),
-            1 => scheda(ui, |ui| {
-                egui::Grid::new("trasp").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Destinazione merce");
-                    ui.add(egui::TextEdit::multiline(&mut d.dest_merce).desired_rows(3).desired_width(380.0));
-                    ui.end_row();
-                    if info.trasporto {
-                        ui.label("Causale trasporto");
-                        egui::ComboBox::from_id_salt("caus").width(200.0).selected_text(d.causale_trasporto.clone()).show_ui(ui, |ui| {
-                            for c in fattura_core::defaults::CAUSALI_TRASPORTO {
-                                ui.selectable_value(&mut d.causale_trasporto, c.to_string(), c);
+            });
+            match st.tab {
+                0 => righe_ui(ui, arc, st, &mut d, vendita),
+                1 => scheda(ui, |ui| {
+                    egui::Grid::new("trasp")
+                        .num_columns(2)
+                        .spacing([10.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Destinazione merce");
+                            ui.add(
+                                egui::TextEdit::multiline(&mut d.dest_merce)
+                                    .desired_rows(3)
+                                    .desired_width(380.0),
+                            );
+                            ui.end_row();
+                            if info.trasporto {
+                                ui.label("Causale trasporto");
+                                egui::ComboBox::from_id_salt("caus")
+                                    .width(200.0)
+                                    .selected_text(d.causale_trasporto.clone())
+                                    .show_ui(ui, |ui| {
+                                        for c in fattura_core::defaults::CAUSALI_TRASPORTO {
+                                            ui.selectable_value(&mut d.causale_trasporto, c.to_string(), c);
+                                        }
+                                    });
+                                ui.end_row();
+                                ui.label("Aspetto dei beni");
+                                testo(ui, &mut d.aspetto_beni, 200.0);
+                                ui.end_row();
+                                ui.label("N. colli");
+                                testo(ui, &mut d.num_colli, 80.0);
+                                ui.end_row();
+                                ui.label("Peso");
+                                testo(ui, &mut d.peso, 80.0);
+                                ui.end_row();
+                                ui.label("Porto");
+                                testo(ui, &mut d.porto, 160.0);
+                                ui.end_row();
+                                ui.label("Vettore");
+                                testo(ui, &mut d.vettore, 260.0);
+                                ui.end_row();
                             }
                         });
-                        ui.end_row();
-                        ui.label("Aspetto dei beni");
-                        testo(ui, &mut d.aspetto_beni, 200.0);
-                        ui.end_row();
-                        ui.label("N. colli");
-                        testo(ui, &mut d.num_colli, 80.0);
-                        ui.end_row();
-                        ui.label("Peso");
-                        testo(ui, &mut d.peso, 80.0);
-                        ui.end_row();
-                        ui.label("Porto");
-                        testo(ui, &mut d.porto, 160.0);
-                        ui.end_row();
-                        ui.label("Vettore");
-                        testo(ui, &mut d.vettore, 260.0);
-                        ui.end_row();
-                    }
-                });
-            }),
-            _ => scheda(ui, |ui| {
-                egui::Grid::new("opz").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                    ui.label("Note (stampate)");
-                    ui.add(egui::TextEdit::multiline(&mut d.note).desired_rows(3).desired_width(420.0));
-                    ui.end_row();
-                    ui.label("Note interne");
-                    ui.add(egui::TextEdit::multiline(&mut d.note_interne).desired_rows(2).desired_width(420.0));
-                    ui.end_row();
-                    ui.label("Spese");
-                    ui.horizontal(|ui| {
-                        importo(ui, &mut d.spese_importo);
-                        ui.label("Iva");
-                        iva_combo(ui, "spese_iva", arc, &mut d.spese_cod_iva);
-                    });
-                    ui.end_row();
-                    if vendita {
-                        ui.label("Ritenuta d'acconto");
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut d.ritenuta_attiva, "Applica");
-                            percentuale(ui, &mut d.perc_ritenuta);
-                            ui.label(RichText::new("sulle righe segnate \"Rit.\"").small().color(GRIGIO));
-                        });
-                        ui.end_row();
-                        ui.label("Cassa previdenziale");
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut d.cassa_prev_attiva, "Applica");
-                            percentuale(ui, &mut d.perc_cassa_prev);
-                        });
-                        ui.end_row();
-                        ui.label("Bollo virtuale");
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut d.bollo_addebitato, "Addebita al cliente");
-                            importo(ui, &mut d.bollo_virtuale);
-                        });
-                        ui.end_row();
-                        if d.tipo == TipoDoc::M {
-                            ui.label("Tipo documento SDI");
-                            egui::ComboBox::from_id_salt("tdsdi").selected_text(if d.tipo_doc_sdi.is_empty() { "TD01".to_string() } else { d.tipo_doc_sdi.clone() }).show_ui(ui, |ui| {
-                                for t in ["TD01", "TD16", "TD17", "TD18", "TD19", "TD20", "TD21", "TD27"] {
-                                    ui.selectable_value(&mut d.tipo_doc_sdi, t.to_string(), t);
-                                }
+                }),
+                _ => scheda(ui, |ui| {
+                    egui::Grid::new("opz")
+                        .num_columns(2)
+                        .spacing([10.0, 6.0])
+                        .show(ui, |ui| {
+                            ui.label("Note (stampate)");
+                            ui.add(
+                                egui::TextEdit::multiline(&mut d.note)
+                                    .desired_rows(3)
+                                    .desired_width(420.0),
+                            );
+                            ui.end_row();
+                            ui.label("Note interne");
+                            ui.add(
+                                egui::TextEdit::multiline(&mut d.note_interne)
+                                    .desired_rows(2)
+                                    .desired_width(420.0),
+                            );
+                            ui.end_row();
+                            ui.label("Spese");
+                            ui.horizontal(|ui| {
+                                importo(ui, &mut d.spese_importo);
+                                ui.label("Iva");
+                                iva_combo(ui, "spese_iva", arc, &mut d.spese_cod_iva);
                             });
                             ui.end_row();
-                        }
-                    }
-                    if !d.origine.is_empty() {
-                        ui.label("Documenti d'origine");
-                        let s: Vec<String> = d.origine.iter().filter_map(|id| arc.documento(*id)).map(|x| x.titolo()).collect();
-                        ui.label(s.join(", "));
-                        ui.end_row();
-                    }
-                });
-            }),
-        }
-    });
+                            if vendita {
+                                ui.label("Ritenuta d'acconto");
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut d.ritenuta_attiva, "Applica");
+                                    percentuale(ui, &mut d.perc_ritenuta);
+                                    ui.label(RichText::new("sulle righe segnate \"Rit.\"").small().color(GRIGIO));
+                                });
+                                ui.end_row();
+                                ui.label("Cassa previdenziale");
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut d.cassa_prev_attiva, "Applica");
+                                    percentuale(ui, &mut d.perc_cassa_prev);
+                                });
+                                ui.end_row();
+                                ui.label("Bollo virtuale");
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(&mut d.bollo_addebitato, "Addebita al cliente");
+                                    importo(ui, &mut d.bollo_virtuale);
+                                });
+                                ui.end_row();
+                                if d.tipo == TipoDoc::M {
+                                    ui.label("Tipo documento SDI");
+                                    egui::ComboBox::from_id_salt("tdsdi")
+                                        .selected_text(if d.tipo_doc_sdi.is_empty() {
+                                            "TD01".to_string()
+                                        } else {
+                                            d.tipo_doc_sdi.clone()
+                                        })
+                                        .show_ui(ui, |ui| {
+                                            for t in ["TD01", "TD16", "TD17", "TD18", "TD19", "TD20", "TD21", "TD27"] {
+                                                ui.selectable_value(&mut d.tipo_doc_sdi, t.to_string(), t);
+                                            }
+                                        });
+                                    ui.end_row();
+                                }
+                            }
+                            if !d.origine.is_empty() {
+                                ui.label("Documenti d'origine");
+                                let s: Vec<String> = d
+                                    .origine
+                                    .iter()
+                                    .filter_map(|id| arc.documento(*id))
+                                    .map(|x| x.titolo())
+                                    .collect();
+                                ui.label(s.join(", "));
+                                ui.end_row();
+                            }
+                        });
+                }),
+            }
+        });
 
     // riporta le modifiche nella scheda aperta
     if let Editor::Documento(doc) = &mut app.editor {
@@ -549,11 +712,18 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
 
     if salva {
         if d.cliente.denominazione.trim().is_empty() {
-            app.errore(if vendita { "Scegli il cliente" } else { "Scegli il fornitore" });
+            app.errore(if vendita {
+                "Scegli il cliente"
+            } else {
+                "Scegli il fornitore"
+            });
             return;
         }
         if let Some(r) = d.righe.iter().find(|r| parse_sconti(&r.sconti).is_err()) {
-            app.errore(format!("Riga \"{}\": sconto non valido; esempi validi: \"10%\", \"10+5+7%\"", r.descrizione));
+            app.errore(format!(
+                "Riga \"{}\": sconto non valido; esempi validi: \"10%\", \"10+5+7%\"",
+                r.descrizione
+            ));
             return;
         }
         if app.arc.numero_duplicato(&d) {
@@ -581,26 +751,43 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
 }
 
 fn iva_combo(ui: &mut Ui, id: &str, arc: &fattura_core::Archivio, v: &mut String) {
-    egui::ComboBox::from_id_salt(id).width(70.0).selected_text(v.clone()).show_ui(ui, |ui| {
-        ui.selectable_value(v, String::new(), "(nessuna)");
-        for c in &arc.codici_iva {
-            ui.selectable_value(v, c.codice.clone(), format!("{} - {}", c.codice, c.descrizione));
-        }
-    });
+    egui::ComboBox::from_id_salt(id)
+        .width(70.0)
+        .selected_text(v.clone())
+        .show_ui(ui, |ui| {
+            ui.selectable_value(v, String::new(), "(nessuna)");
+            for c in &arc.codici_iva {
+                ui.selectable_value(v, c.codice.clone(), format!("{} - {}", c.codice, c.descrizione));
+            }
+        });
 }
 
 fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mut Documento, vendita: bool) {
     scheda(ui, |ui| {
         ui.horizontal(|ui| {
             let mut scelto: Option<u64> = None;
-            egui::ComboBox::from_id_salt("add_prod").width(260.0).selected_text("+ Aggiungi prodotto...").show_ui(ui, |ui| {
-                ui.add(egui::TextEdit::singleline(&mut st.cerca_prodotto).hint_text("codice o descrizione"));
-                for a in arc.articoli.iter().filter(|a| contiene(&format!("{} {}", a.codice, a.descrizione), &st.cerca_prodotto)).take(200) {
-                    if ui.selectable_label(false, format!("{}  ·  {}  ·  {}", a.codice, a.descrizione, euro(a.prezzo_netto[0]))).clicked() {
-                        scelto = Some(a.id);
+            egui::ComboBox::from_id_salt("add_prod")
+                .width(260.0)
+                .selected_text("+ Aggiungi prodotto...")
+                .show_ui(ui, |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut st.cerca_prodotto).hint_text("codice o descrizione"));
+                    for a in arc
+                        .articoli
+                        .iter()
+                        .filter(|a| contiene(&format!("{} {}", a.codice, a.descrizione), &st.cerca_prodotto))
+                        .take(200)
+                    {
+                        if ui
+                            .selectable_label(
+                                false,
+                                format!("{}  ·  {}  ·  {}", a.codice, a.descrizione, euro(a.prezzo_netto[0])),
+                            )
+                            .clicked()
+                        {
+                            scelto = Some(a.id);
+                        }
                     }
-                }
-            });
+                });
             if let Some(id) = scelto {
                 if let Some(a) = arc.articolo(id) {
                     let cl = d.id_anagrafica.and_then(|i| arc.anagrafica(i));
@@ -608,10 +795,19 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
                 }
             }
             if pulsante(ui, "+ Riga libera") {
-                d.righe.push(RigaDoc { qta: 1.0, udm: "pz".into(), cod_iva: arc.cod_iva_default.clone(), ritenuta: arc.azienda.usa_ritenuta && vendita, ..Default::default() });
+                d.righe.push(RigaDoc {
+                    qta: 1.0,
+                    udm: "pz".into(),
+                    cod_iva: arc.cod_iva_default.clone(),
+                    ritenuta: arc.azienda.usa_ritenuta && vendita,
+                    ..Default::default()
+                });
             }
             if pulsante(ui, "+ Riga descrittiva") {
-                d.righe.push(RigaDoc { descrizione: String::new(), ..Default::default() });
+                d.righe.push(RigaDoc {
+                    descrizione: String::new(),
+                    ..Default::default()
+                });
             }
             if let Some(i) = st.riga_sel.filter(|i| *i < d.righe.len()) {
                 ui.separator();
@@ -631,51 +827,76 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
         });
         ui.add_space(4.0);
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new("righe").striped(true).num_columns(10).spacing([6.0, 4.0]).show(ui, |ui| {
-                for h in ["", "Codice", "Descrizione", "Q.tà", "U.m.", "Prezzo", "Sconti", "Importo", "Iva", "Rit."] {
-                    ui.label(RichText::new(h).strong().color(BLU));
-                }
-                ui.end_row();
-                let n = d.righe.len();
-                for i in 0..n {
-                    let sel = st.riga_sel == Some(i);
-                    if ui.selectable_label(sel, format!("{}", i + 1)).clicked() {
-                        st.riga_sel = if sel { None } else { Some(i) };
-                    }
-                    let r = &mut d.righe[i];
-                    let rc = ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut r.codice));
-                    if rc.lost_focus() && !r.codice.is_empty() && r.id_articolo.map(|id| arc.articolo(id).map(|a| a.codice != r.codice).unwrap_or(true)).unwrap_or(true) {
-                        if let Some(a) = arc.articolo_per_codice(&r.codice) {
-                            let cl = d.id_anagrafica.and_then(|i| arc.anagrafica(i));
-                            let mut nr = arc.riga_da_articolo(a, cl, !vendita);
-                            nr.qta = if r.qta == 0.0 { 1.0 } else { r.qta };
-                            *r = nr;
-                        }
-                    }
-                    let r = &mut d.righe[i];
-                    ui.add_sized([270.0, 22.0], egui::TextEdit::singleline(&mut r.descrizione));
-                    if r.cod_iva.is_empty() {
-                        // riga descrittiva
-                        for _ in 0..4 {
-                            ui.label("");
-                        }
-                        ui.label("");
-                        iva_combo(ui, &format!("iva_r{i}"), arc, &mut r.cod_iva);
-                        ui.label("");
-                    } else {
-                        quantita(ui, &mut r.qta);
-                        ui.add_sized([40.0, 22.0], egui::TextEdit::singleline(&mut r.udm));
-                        prezzo(ui, &mut r.prezzo_netto);
-                        let ok = parse_sconti(&r.sconti).is_ok();
-                        let te = egui::TextEdit::singleline(&mut r.sconti).text_color(if ok { Color32::BLACK } else { ROSSO });
-                        ui.add_sized([64.0, 22.0], te).on_hover_text("Esempi: 10  oppure  10+5+7%");
-                        ui.label(RichText::new(euro(importo_riga(r))).strong());
-                        iva_combo(ui, &format!("iva_r{i}"), arc, &mut r.cod_iva);
-                        ui.checkbox(&mut r.ritenuta, "");
+            egui::Grid::new("righe")
+                .striped(true)
+                .num_columns(10)
+                .spacing([6.0, 4.0])
+                .show(ui, |ui| {
+                    for h in [
+                        "",
+                        "Codice",
+                        "Descrizione",
+                        "Q.tà",
+                        "U.m.",
+                        "Prezzo",
+                        "Sconti",
+                        "Importo",
+                        "Iva",
+                        "Rit.",
+                    ] {
+                        ui.label(RichText::new(h).strong().color(BLU));
                     }
                     ui.end_row();
-                }
-            });
+                    let n = d.righe.len();
+                    for i in 0..n {
+                        let sel = st.riga_sel == Some(i);
+                        if ui.selectable_label(sel, format!("{}", i + 1)).clicked() {
+                            st.riga_sel = if sel { None } else { Some(i) };
+                        }
+                        let r = &mut d.righe[i];
+                        let rc = ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut r.codice));
+                        if rc.lost_focus()
+                            && !r.codice.is_empty()
+                            && r.id_articolo
+                                .map(|id| arc.articolo(id).map(|a| a.codice != r.codice).unwrap_or(true))
+                                .unwrap_or(true)
+                        {
+                            if let Some(a) = arc.articolo_per_codice(&r.codice) {
+                                let cl = d.id_anagrafica.and_then(|i| arc.anagrafica(i));
+                                let mut nr = arc.riga_da_articolo(a, cl, !vendita);
+                                nr.qta = if r.qta == 0.0 { 1.0 } else { r.qta };
+                                *r = nr;
+                            }
+                        }
+                        let r = &mut d.righe[i];
+                        ui.add_sized([270.0, 22.0], egui::TextEdit::singleline(&mut r.descrizione));
+                        if r.cod_iva.is_empty() {
+                            // riga descrittiva
+                            for _ in 0..4 {
+                                ui.label("");
+                            }
+                            ui.label("");
+                            iva_combo(ui, &format!("iva_r{i}"), arc, &mut r.cod_iva);
+                            ui.label("");
+                        } else {
+                            quantita(ui, &mut r.qta);
+                            ui.add_sized([40.0, 22.0], egui::TextEdit::singleline(&mut r.udm));
+                            prezzo(ui, &mut r.prezzo_netto);
+                            let ok = parse_sconti(&r.sconti).is_ok();
+                            let te = egui::TextEdit::singleline(&mut r.sconti).text_color(if ok {
+                                Color32::BLACK
+                            } else {
+                                ROSSO
+                            });
+                            ui.add_sized([64.0, 22.0], te)
+                                .on_hover_text("Esempi: 10  oppure  10+5+7%");
+                            ui.label(RichText::new(euro(importo_riga(r))).strong());
+                            iva_combo(ui, &format!("iva_r{i}"), arc, &mut r.cod_iva);
+                            ui.checkbox(&mut r.ritenuta, "");
+                        }
+                        ui.end_row();
+                    }
+                });
             if d.righe.is_empty() {
                 ui.label(RichText::new("Aggiungi un prodotto o una riga libera.").color(GRIGIO));
             }

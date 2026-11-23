@@ -1,12 +1,16 @@
 //! Fattura elettronica (formato FatturaPA 1.2.x, FPR12 per privati / FPA12 per la PA).
 
 use crate::archivio::Archivio;
-use crate::calc::{prezzo_scontato, importo_riga, round2};
+use crate::calc::{importo_riga, prezzo_scontato, round2};
 use crate::defaults::modalita_sdi;
 use crate::model::{ClasseIva, Documento};
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 fn n2(x: f64) -> String {
@@ -45,7 +49,11 @@ fn close(out: &mut String, ind: usize, name: &str) {
 
 /// Nome file: IT + partita IVA + "_" + progressivo (5 caratteri alfanumerici)
 pub fn nome_file(arc: &Archivio, progressivo: u32) -> String {
-    let piva = if arc.azienda.partita_iva.is_empty() { "00000000000".to_string() } else { arc.azienda.partita_iva.clone() };
+    let piva = if arc.azienda.partita_iva.is_empty() {
+        "00000000000".to_string()
+    } else {
+        arc.azienda.partita_iva.clone()
+    };
     format!("IT{}_{}.xml", piva, base36(progressivo))
 }
 
@@ -104,11 +112,24 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     open(&mut x, 2, "DatiTrasmissione");
     open(&mut x, 3, "IdTrasmittente");
     tag(&mut x, 4, "IdPaese", "IT");
-    tag(&mut x, 4, "IdCodice", if az.codice_fiscale.is_empty() { &az.partita_iva } else { &az.codice_fiscale });
+    tag(
+        &mut x,
+        4,
+        "IdCodice",
+        if az.codice_fiscale.is_empty() {
+            &az.partita_iva
+        } else {
+            &az.codice_fiscale
+        },
+    );
     close(&mut x, 3, "IdTrasmittente");
     tag(&mut x, 3, "ProgressivoInvio", &base36(progressivo));
     tag(&mut x, 3, "FormatoTrasmissione", formato);
-    let sdi = if cl.codice_sdi.trim().is_empty() { if pa { "000000" } else { "0000000" }.to_string() } else { cl.codice_sdi.trim().to_uppercase() };
+    let sdi = if cl.codice_sdi.trim().is_empty() {
+        if pa { "000000" } else { "0000000" }.to_string()
+    } else {
+        cl.codice_sdi.trim().to_uppercase()
+    };
     tag(&mut x, 3, "CodiceDestinatario", &sdi);
     if sdi == "0000000" && !cl.pec.is_empty() {
         tag(&mut x, 3, "PECDestinatario", &cl.pec);
@@ -132,7 +153,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     tag(&mut x, 4, "CAP", &az.cap);
     tag(&mut x, 4, "Comune", &az.citta);
     tag(&mut x, 4, "Provincia", &az.prov.to_uppercase());
-    tag(&mut x, 4, "Nazione", if az.nazione.is_empty() { "IT" } else { &az.nazione });
+    tag(
+        &mut x,
+        4,
+        "Nazione",
+        if az.nazione.is_empty() { "IT" } else { &az.nazione },
+    );
     close(&mut x, 3, "Sede");
     if !az.tel.is_empty() || !az.email.is_empty() {
         open(&mut x, 3, "Contatti");
@@ -146,7 +172,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     open(&mut x, 3, "DatiAnagrafici");
     if !cl.partita_iva.trim().is_empty() {
         open(&mut x, 4, "IdFiscaleIVA");
-        tag(&mut x, 5, "IdPaese", if cl.nazione.is_empty() { "IT" } else { &cl.nazione });
+        tag(
+            &mut x,
+            5,
+            "IdPaese",
+            if cl.nazione.is_empty() { "IT" } else { &cl.nazione },
+        );
         tag(&mut x, 5, "IdCodice", &cl.partita_iva);
         close(&mut x, 4, "IdFiscaleIVA");
     }
@@ -160,7 +191,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     tag(&mut x, 4, "CAP", &cl.cap);
     tag(&mut x, 4, "Comune", &cl.citta);
     tag(&mut x, 4, "Provincia", &cl.prov.to_uppercase());
-    tag(&mut x, 4, "Nazione", if cl.nazione.is_empty() { "IT" } else { &cl.nazione });
+    tag(
+        &mut x,
+        4,
+        "Nazione",
+        if cl.nazione.is_empty() { "IT" } else { &cl.nazione },
+    );
     close(&mut x, 3, "Sede");
     close(&mut x, 2, "CessionarioCommittente");
     close(&mut x, 1, "FatturaElettronicaHeader");
@@ -168,14 +204,23 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     open(&mut x, 1, "FatturaElettronicaBody");
     open(&mut x, 2, "DatiGenerali");
     open(&mut x, 3, "DatiGeneraliDocumento");
-    let td = if !d.tipo_doc_sdi.is_empty() { d.tipo_doc_sdi.clone() } else { d.tipo.info().tipo_sdi.unwrap_or("TD01").to_string() };
+    let td = if !d.tipo_doc_sdi.is_empty() {
+        d.tipo_doc_sdi.clone()
+    } else {
+        d.tipo.info().tipo_sdi.unwrap_or("TD01").to_string()
+    };
     tag(&mut x, 4, "TipoDocumento", &td);
     tag(&mut x, 4, "Divisa", "EUR");
     tag(&mut x, 4, "Data", &d.data.format("%Y-%m-%d").to_string());
     tag(&mut x, 4, "Numero", &d.numero_completo());
     if d.ritenuta_attiva && tot.ritenuta > 0.0 {
         open(&mut x, 4, "DatiRitenuta");
-        tag(&mut x, 5, "TipoRitenuta", if cl.partita_iva.is_empty() { "RT01" } else { "RT02" });
+        tag(
+            &mut x,
+            5,
+            "TipoRitenuta",
+            if cl.partita_iva.is_empty() { "RT01" } else { "RT02" },
+        );
         tag(&mut x, 5, "ImportoRitenuta", &n2(tot.ritenuta));
         tag(&mut x, 5, "AliquotaRitenuta", &n2(d.perc_ritenuta));
         tag(&mut x, 5, "CausalePagamento", "A");
@@ -188,7 +233,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         close(&mut x, 4, "DatiBollo");
     }
     if tot.cassa_prev != 0.0 {
-        let perc = arc.codici_iva.iter().find(|c| c.codice == tot.cassa_prev_cod_iva).map(|c| c.perc).unwrap_or(0.0);
+        let perc = arc
+            .codici_iva
+            .iter()
+            .find(|c| c.codice == tot.cassa_prev_cod_iva)
+            .map(|c| c.perc)
+            .unwrap_or(0.0);
         open(&mut x, 4, "DatiCassaPrevidenziale");
         tag(&mut x, 5, "TipoCassa", &az.tipo_cassa_prev);
         tag(&mut x, 5, "AlCassa", &n2(d.perc_cassa_prev));
@@ -196,7 +246,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         tag(&mut x, 5, "ImponibileCassa", &n2(tot.tot_netto - tot.cassa_prev));
         tag(&mut x, 5, "AliquotaIVA", &n2(perc));
         if perc == 0.0 {
-            let nat = arc.codici_iva.iter().find(|c| c.codice == tot.cassa_prev_cod_iva).map(|c| c.natura.clone()).unwrap_or_default();
+            let nat = arc
+                .codici_iva
+                .iter()
+                .find(|c| c.codice == tot.cassa_prev_cod_iva)
+                .map(|c| c.natura.clone())
+                .unwrap_or_default();
             tag(&mut x, 5, "Natura", &nat);
         }
         close(&mut x, 4, "DatiCassaPrevidenziale");
@@ -219,7 +274,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
             tag(&mut x, 5, "CodiceValore", &r.codice);
             close(&mut x, 4, "CodiceArticolo");
         }
-        tag(&mut x, 4, "Descrizione", if r.descrizione.is_empty() { "." } else { &r.descrizione });
+        tag(
+            &mut x,
+            4,
+            "Descrizione",
+            if r.descrizione.is_empty() { "." } else { &r.descrizione },
+        );
         let ci = arc.codici_iva.iter().find(|c| c.codice == r.cod_iva);
         if r.cod_iva.is_empty() {
             tag(&mut x, 4, "PrezzoUnitario", "0.00");
@@ -270,7 +330,12 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         open(&mut x, 3, "DatiRiepilogo");
         tag(&mut x, 4, "AliquotaIVA", &n2(r.perc));
         if r.perc == 0.0 {
-            tag(&mut x, 4, "Natura", if r.natura.is_empty() { "N2.2" } else { &r.natura });
+            tag(
+                &mut x,
+                4,
+                "Natura",
+                if r.natura.is_empty() { "N2.2" } else { &r.natura },
+            );
         }
         tag(&mut x, 4, "ImponibileImporto", &n2(r.imponibile));
         tag(&mut x, 4, "Imposta", &n2(r.imposta));
@@ -278,20 +343,38 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
             tag(&mut x, 4, "EsigibilitaIVA", if pa { "S" } else { "I" });
         }
         if r.perc == 0.0 || r.classe == ClasseIva::RevCharge {
-            tag(&mut x, 4, "RiferimentoNormativo", &r.rif_normativo.chars().take(100).collect::<String>());
+            tag(
+                &mut x,
+                4,
+                "RiferimentoNormativo",
+                &r.rif_normativo.chars().take(100).collect::<String>(),
+            );
         }
         close(&mut x, 3, "DatiRiepilogo");
     }
     close(&mut x, 2, "DatiBeniServizi");
 
     if !d.scadenze.is_empty() {
-        let cat = arc.pagamento(&d.pagamento).map(|p| p.categoria.clone()).unwrap_or_else(|| "Bonifico".into());
+        let cat = arc
+            .pagamento(&d.pagamento)
+            .map(|p| p.categoria.clone())
+            .unwrap_or_else(|| "Bonifico".into());
         open(&mut x, 2, "DatiPagamento");
-        tag(&mut x, 3, "CondizioniPagamento", if d.scadenze.len() > 1 { "TP01" } else { "TP02" });
+        tag(
+            &mut x,
+            3,
+            "CondizioniPagamento",
+            if d.scadenze.len() > 1 { "TP01" } else { "TP02" },
+        );
         for s in &d.scadenze {
             open(&mut x, 3, "DettaglioPagamento");
             tag(&mut x, 4, "ModalitaPagamento", modalita_sdi(&cat));
-            tag(&mut x, 4, "DataScadenzaPagamento", &s.data.format("%Y-%m-%d").to_string());
+            tag(
+                &mut x,
+                4,
+                "DataScadenzaPagamento",
+                &s.data.format("%Y-%m-%d").to_string(),
+            );
             tag(&mut x, 4, "ImportoPagamento", &n2(s.importo));
             if cat == "Bonifico" {
                 tag(&mut x, 4, "IBAN", &az.iban.replace(' ', ""));

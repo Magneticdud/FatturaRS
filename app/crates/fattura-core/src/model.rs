@@ -129,7 +129,16 @@ pub struct Anagrafica {
 impl Anagrafica {
     pub fn indirizzo_completo(&self) -> String {
         let mut s = self.indirizzo.clone();
-        let loc = format!("{} {} {}", self.cap, self.citta, if self.prov.is_empty() { String::new() } else { format!("({})", self.prov) });
+        let loc = format!(
+            "{} {} {}",
+            self.cap,
+            self.citta,
+            if self.prov.is_empty() {
+                String::new()
+            } else {
+                format!("({})", self.prov)
+            }
+        );
         let loc = loc.trim().to_string();
         if !loc.is_empty() {
             if !s.is_empty() {

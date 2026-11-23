@@ -6,7 +6,10 @@ use crate::calc::{importo_riga, round2};
 use crate::model::Documento;
 
 fn h(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 pub fn euro(x: f64) -> String {
@@ -39,7 +42,11 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
     let mut righe = String::new();
     for r in &d.righe {
         if r.cod_iva.is_empty() {
-            righe.push_str(&format!("<tr><td>{}</td><td colspan=6>{}</td></tr>", h(&r.codice), h(&r.descrizione)));
+            righe.push_str(&format!(
+                "<tr><td>{}</td><td colspan=6>{}</td></tr>",
+                h(&r.codice),
+                h(&r.descrizione)
+            ));
         } else {
             righe.push_str(&format!(
                 "<tr><td>{}</td><td>{}</td><td class=n>{}</td><td>{}</td><td class=n>{}</td><td class=n>{}</td><td class=n>{}</td><td class=c>{}</td></tr>",
@@ -66,7 +73,11 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
     }
     let mut scad = String::new();
     for s in &d.scadenze {
-        scad.push_str(&format!("<tr><td>{}</td><td class=n>{}</td></tr>", s.data.format("%d/%m/%Y"), euro(s.importo)));
+        scad.push_str(&format!(
+            "<tr><td>{}</td><td class=n>{}</td></tr>",
+            s.data.format("%d/%m/%Y"),
+            euro(s.importo)
+        ));
     }
     let trasporto = if info.trasporto {
         format!(
@@ -76,11 +87,22 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
     } else {
         String::new()
     };
-    let dest = if d.dest_merce.trim().is_empty() { String::new() } else { format!("<div class=dest><b>Destinazione merce</b><br>{}</div>", h(&d.dest_merce).replace('\n', "<br>")) };
+    let dest = if d.dest_merce.trim().is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<div class=dest><b>Destinazione merce</b><br>{}</div>",
+            h(&d.dest_merce).replace('\n', "<br>")
+        )
+    };
     let extra_tot = {
         let mut s = String::new();
         if t.cassa_prev != 0.0 {
-            s.push_str(&format!("<tr><td>Contributo cassa {}%</td><td class=n>{}</td></tr>", qta(d.perc_cassa_prev), euro(t.cassa_prev)));
+            s.push_str(&format!(
+                "<tr><td>Contributo cassa {}%</td><td class=n>{}</td></tr>",
+                qta(d.perc_cassa_prev),
+                euro(t.cassa_prev)
+            ));
         }
         if t.spese != 0.0 {
             s.push_str(&format!("<tr><td>Spese</td><td class=n>{}</td></tr>", euro(t.spese)));
@@ -135,19 +157,40 @@ tr.tot td{{font-weight:bold;font-size:14px;border-top:2px solid #1d4f91}}
         az_ind = h(&az.indirizzo),
         az_loc = h(&format!("{} {} {}", az.cap, az.citta, az.prov)),
         az_piva = h(&az.partita_iva),
-        az_cf = if az.codice_fiscale.is_empty() { String::new() } else { format!("- C.F. {}", h(&az.codice_fiscale)) },
-        az_cont = h(&[az.tel.as_str(), az.email.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" - ")),
+        az_cf = if az.codice_fiscale.is_empty() {
+            String::new()
+        } else {
+            format!("- C.F. {}", h(&az.codice_fiscale))
+        },
+        az_cont = h(&[az.tel.as_str(), az.email.as_str()]
+            .iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" - ")),
         cl_nome = h(&d.cliente.denominazione),
         cl_ind = h(&d.cliente.indirizzo),
         cl_loc = h(&format!("{} {} {}", d.cliente.cap, d.cliente.citta, d.cliente.prov)),
-        cl_piva = if d.cliente.partita_iva.is_empty() { format!("C.F. {}", h(&d.cliente.codice_fiscale)) } else { format!("P.IVA {}", h(&d.cliente.partita_iva)) },
+        cl_piva = if d.cliente.partita_iva.is_empty() {
+            format!("C.F. {}", h(&d.cliente.codice_fiscale))
+        } else {
+            format!("P.IVA {}", h(&d.cliente.partita_iva))
+        },
         dest = dest,
         trasporto = trasporto,
         righe = righe,
         riep = riep,
         pag = h(&d.pagamento),
-        scad_tab = if scad.is_empty() { String::new() } else { format!("<table><tr><th>Scadenza</th><th class=n>Importo</th></tr>{scad}</table>") },
-        iban = if az.iban.is_empty() { String::new() } else { format!("<p>IBAN: {}</p>", h(&az.iban)) },
+        scad_tab = if scad.is_empty() {
+            String::new()
+        } else {
+            format!("<table><tr><th>Scadenza</th><th class=n>Importo</th></tr>{scad}</table>")
+        },
+        iban = if az.iban.is_empty() {
+            String::new()
+        } else {
+            format!("<p>IBAN: {}</p>", h(&az.iban))
+        },
         netto = euro(t.tot_netto),
         iva = euro(t.tot_iva),
         totdoc = euro(t.tot_doc),

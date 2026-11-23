@@ -12,6 +12,8 @@ predisposto per diventare webapp. Lingua del codice, dei commenti e dei testi UI
 Tutti da `app/`:
 
 ```sh
+cargo fmt --all                                         # formattazione (config in rustfmt.toml),
+                                                        # da lanciare prima di ogni commit
 cargo build --workspace
 cargo test --workspace                                  # va sempre lanciato con --workspace,
                                                         # altrimenti salta i test di fattura-core

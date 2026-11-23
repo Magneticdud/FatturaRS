@@ -12,7 +12,11 @@ pub const NAV_BG: Color32 = Color32::from_rgb(0x24, 0x3b, 0x5e);
 
 pub fn parse_num(s: &str) -> Option<f64> {
     let t = s.trim().replace(['€', ' '], "");
-    let t = if t.contains(',') { t.replace('.', "").replace(',', ".") } else { t };
+    let t = if t.contains(',') {
+        t.replace('.', "").replace(',', ".")
+    } else {
+        t
+    };
     t.parse().ok()
 }
 
@@ -38,7 +42,13 @@ pub fn prezzo(ui: &mut Ui, v: &mut f64) -> egui::Response {
             .custom_formatter(|v, _| {
                 let s = format!("{:.4}", v);
                 let s = s.trim_end_matches('0');
-                let s = if s.ends_with('.') { format!("{s}00") } else if s.split('.').nth(1).map(|d| d.len() < 2).unwrap_or(false) { format!("{s}0") } else { s.to_string() };
+                let s = if s.ends_with('.') {
+                    format!("{s}00")
+                } else if s.split('.').nth(1).map(|d| d.len() < 2).unwrap_or(false) {
+                    format!("{s}0")
+                } else {
+                    s.to_string()
+                };
                 s.replace('.', ",")
             })
             .custom_parser(parse_num),
@@ -85,7 +95,10 @@ pub fn data_it(d: chrono::NaiveDate) -> String {
 /// Campo data gg/mm/aaaa con testo modificabile
 pub fn data(ui: &mut Ui, id: egui::Id, d: &mut chrono::NaiveDate) -> egui::Response {
     let mut buf = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| data_it(*d));
-    let r = ui.add_sized([96.0, 22.0], egui::TextEdit::singleline(&mut buf).desired_width(92.0).id(id));
+    let r = ui.add_sized(
+        [96.0, 22.0],
+        egui::TextEdit::singleline(&mut buf).desired_width(92.0).id(id),
+    );
     if r.changed() {
         if let Ok(nd) = chrono::NaiveDate::parse_from_str(buf.trim(), "%d/%m/%Y") {
             *d = nd;
@@ -111,11 +124,17 @@ pub fn scheda<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 pub fn pulsante(ui: &mut Ui, testo: &str) -> bool {
-    ui.add(egui::Button::new(testo).min_size(egui::vec2(0.0, 26.0))).clicked()
+    ui.add(egui::Button::new(testo).min_size(egui::vec2(0.0, 26.0)))
+        .clicked()
 }
 
 pub fn pulsante_primario(ui: &mut Ui, testo: &str) -> bool {
-    ui.add(egui::Button::new(RichText::new(testo).color(Color32::WHITE).strong()).fill(BLU).min_size(egui::vec2(0.0, 26.0))).clicked()
+    ui.add(
+        egui::Button::new(RichText::new(testo).color(Color32::WHITE).strong())
+            .fill(BLU)
+            .min_size(egui::vec2(0.0, 26.0)),
+    )
+    .clicked()
 }
 
 pub fn contiene(hay: &str, needle: &str) -> bool {

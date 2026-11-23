@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use egui::{Color32, RichText};
 use crate::db::SqliteStore;
+use egui::{Color32, RichText};
 use fattura_core::store::Store;
 use fattura_core::{Anagrafica, Archivio, Articolo, Documento, TipoDoc};
 
@@ -71,7 +71,9 @@ impl Sezione {
         }
     }
     fn da_nome(s: &str) -> Option<Sezione> {
-        Self::ALL.into_iter().find(|x| x.nome().eq_ignore_ascii_case(s) || format!("{:?}", x).eq_ignore_ascii_case(s))
+        Self::ALL
+            .into_iter()
+            .find(|x| x.nome().eq_ignore_ascii_case(s) || format!("{:?}", x).eq_ignore_ascii_case(s))
     }
 }
 
@@ -121,38 +123,58 @@ fn oggi() -> chrono::NaiveDate {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, percorso: Option<PathBuf>, screenshot: Option<PathBuf>, sezione: Option<String>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        percorso: Option<PathBuf>,
+        screenshot: Option<PathBuf>,
+        sezione: Option<String>,
+    ) -> Self {
         imposta_stile(&cc.egui_ctx);
         let mut primo_avvio = false;
         let mut messaggio = None;
-        let (arc, store, percorso): (Archivio, Option<SqliteStore>, Option<PathBuf>) = if screenshot.is_some() && percorso.is_none() {
-            // Le prove automatiche usano un archivio d'esempio in memoria: i dati veri non vengono toccati.
-            (fattura_core::esempio::archivio_esempio(oggi()), None, None)
-        } else {
-            let p = percorso.or_else(sistema::ultimo_archivio).unwrap_or_else(sistema::archivio_predefinito);
-            if p.exists() {
-                match crate::db::apri_archivio(&p) {
-                    Ok((a, st)) => {
-                        let path = st.path.clone();
-                        (a, Some(st), Some(path))
-                    }
-                    Err(e) => {
-                        messaggio = Some((format!("Impossibile aprire {}: {e}", p.display()), true));
-                        (Archivio::default(), None, None)
-                    }
-                }
+        let (arc, store, percorso): (Archivio, Option<SqliteStore>, Option<PathBuf>) =
+            if screenshot.is_some() && percorso.is_none() {
+                // Le prove automatiche usano un archivio d'esempio in memoria: i dati veri non vengono toccati.
+                (fattura_core::esempio::archivio_esempio(oggi()), None, None)
             } else {
-                primo_avvio = true;
-                (Archivio::default(), None, Some(p))
-            }
-        };
+                let p = percorso
+                    .or_else(sistema::ultimo_archivio)
+                    .unwrap_or_else(sistema::archivio_predefinito);
+                if p.exists() {
+                    match crate::db::apri_archivio(&p) {
+                        Ok((a, st)) => {
+                            let path = st.path.clone();
+                            (a, Some(st), Some(path))
+                        }
+                        Err(e) => {
+                            messaggio = Some((format!("Impossibile aprire {}: {e}", p.display()), true));
+                            (Archivio::default(), None, None)
+                        }
+                    }
+                } else {
+                    primo_avvio = true;
+                    (Archivio::default(), None, Some(p))
+                }
+            };
         if let Some(p) = &percorso {
             sistema::ricorda_archivio(p);
         }
         let apri_doc = sezione.as_deref() == Some("documento");
-        let sezione = sezione.as_deref().and_then(Sezione::da_nome).unwrap_or(if screenshot.is_some() { Sezione::Vendite } else { Sezione::Home });
+        let sezione = sezione
+            .as_deref()
+            .and_then(Sezione::da_nome)
+            .unwrap_or(if screenshot.is_some() {
+                Sezione::Vendite
+            } else {
+                Sezione::Home
+            });
         let editor = if apri_doc {
-            arc.documenti.iter().find(|d| d.tipo == TipoDoc::I).cloned().map(|d| Editor::Documento(Box::new(d))).unwrap_or(Editor::Nessuno)
+            arc.documenti
+                .iter()
+                .find(|d| d.tipo == TipoDoc::I)
+                .cloned()
+                .map(|d| Editor::Documento(Box::new(d)))
+                .unwrap_or(Editor::Nessuno)
         } else {
             Editor::Nessuno
         };
@@ -220,13 +242,24 @@ impl App {
     }
 
     pub fn nuovo_archivio(&mut self, p: PathBuf, esempio: bool) {
-        let p = if p.extension().is_none() { p.with_extension("efdb") } else { p };
+        let p = if p.extension().is_none() {
+            p.with_extension("efdb")
+        } else {
+            p
+        };
         match SqliteStore::apri(&p) {
             Ok(st) if st.inizializzato() => {
-                self.errore(format!("{} contiene già un archivio: scegli un nome nuovo oppure usa \"Apri archivio\"", p.display()));
+                self.errore(format!(
+                    "{} contiene già un archivio: scegli un nome nuovo oppure usa \"Apri archivio\"",
+                    p.display()
+                ));
             }
             Ok(st) => {
-                self.arc = if esempio { fattura_core::esempio::archivio_esempio(oggi()) } else { Archivio::default() };
+                self.arc = if esempio {
+                    fattura_core::esempio::archivio_esempio(oggi())
+                } else {
+                    Archivio::default()
+                };
                 self.arc.modifiche.tutto = true;
                 self.store = Some(st);
                 sistema::ricorda_archivio(&p);
@@ -250,14 +283,27 @@ impl App {
         ui.add_space(10.0);
         ui.vertical_centered(|ui| {
             ui.label(RichText::new("Fattura RS").size(18.0).strong().color(Color32::WHITE));
-            ui.label(RichText::new(&self.arc.azienda.nome).size(11.0).color(Color32::from_rgb(0xb8, 0xc8, 0xe0)));
+            ui.label(
+                RichText::new(&self.arc.azienda.nome)
+                    .size(11.0)
+                    .color(Color32::from_rgb(0xb8, 0xc8, 0xe0)),
+            );
         });
         ui.add_space(12.0);
         for s in Sezione::ALL {
             let sel = self.sezione == s;
             let fill = if sel { ARANCIO } else { Color32::TRANSPARENT };
-            let txt = RichText::new(format!("  {}   {}", s.icona(), s.nome())).size(15.0).color(Color32::WHITE);
-            let r = ui.add_sized([ui.available_width(), 34.0], egui::Button::new(txt).fill(fill).frame(sel).stroke(egui::Stroke::NONE).corner_radius(3));
+            let txt = RichText::new(format!("  {}   {}", s.icona(), s.nome()))
+                .size(15.0)
+                .color(Color32::WHITE);
+            let r = ui.add_sized(
+                [ui.available_width(), 34.0],
+                egui::Button::new(txt)
+                    .fill(fill)
+                    .frame(sel)
+                    .stroke(egui::Stroke::NONE)
+                    .corner_radius(3),
+            );
             if r.clicked() {
                 if matches!(self.editor, Editor::Nessuno) {
                     self.vai(s);
@@ -366,7 +412,8 @@ impl App {
                 for p in &img.pixels {
                     buf.extend_from_slice(&p.to_srgba_unmultiplied());
                 }
-                let r = image::save_buffer(&path, &buf, w as u32, h as u32, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string());
+                let r = image::save_buffer(&path, &buf, w as u32, h as u32, image::ExtendedColorType::Rgba8)
+                    .map_err(|e| e.to_string());
                 *done.lock().unwrap() = Some(r);
                 ctx2.request_repaint();
             });
@@ -396,11 +443,19 @@ impl eframe::App for App {
         egui::Panel::left("nav")
             .exact_size(190.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(NAV_BG).inner_margin(egui::Margin::symmetric(8, 4)))
+            .frame(
+                egui::Frame::new()
+                    .fill(NAV_BG)
+                    .inner_margin(egui::Margin::symmetric(8, 4)),
+            )
             .show(ui, |ui| self.nav(ui));
 
         egui::Panel::bottom("stato")
-            .frame(egui::Frame::new().fill(Color32::from_rgb(0xee, 0xf1, 0xf5)).inner_margin(egui::Margin::symmetric(10, 4)))
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(0xee, 0xf1, 0xf5))
+                    .inner_margin(egui::Margin::symmetric(10, 4)),
+            )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     match &self.messaggio {
@@ -415,14 +470,22 @@ impl eframe::App for App {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let p = self.percorso.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "archivio d'esempio (non salvato)".into());
+                        let p = self
+                            .percorso
+                            .as_ref()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|| "archivio d'esempio (non salvato)".into());
                         ui.label(RichText::new(format!("Database SQLite: {p}")).small().color(GRIGIO));
                     });
                 });
             });
 
         egui::CentralPanel::default_margins()
-            .frame(egui::Frame::new().fill(Color32::from_rgb(0xf4, 0xf6, 0xf9)).inner_margin(12))
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(0xf4, 0xf6, 0xf9))
+                    .inner_margin(12),
+            )
             .show(ui, |ui| match self.sezione {
                 Sezione::Home => crate::ui_altro::home(self, ui),
                 Sezione::Clienti => crate::ui_anag::sezione(self, ui, true),

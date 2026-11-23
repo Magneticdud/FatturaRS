@@ -125,7 +125,13 @@ fn add(gruppi: &mut Vec<Acc>, cod: &str, importo: f64, forzata: Option<f64>) {
     let g = match pos {
         Some(p) => &mut gruppi[p],
         None => {
-            gruppi.push(Acc { cod: cod.to_string(), netto: 0.0, iva_forzata: 0.0, has_forzata: false, netto_non_forzato: 0.0 });
+            gruppi.push(Acc {
+                cod: cod.to_string(),
+                netto: 0.0,
+                iva_forzata: 0.0,
+                has_forzata: false,
+                netto_non_forzato: 0.0,
+            });
             gruppi.last_mut().unwrap()
         }
     };
@@ -194,7 +200,9 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
             };
             RiepilogoIva {
                 cod_iva: g.cod.clone(),
-                descrizione: ci.map(|c| c.descrizione.clone()).unwrap_or_else(|| format!("Codice {} sconosciuto", g.cod)),
+                descrizione: ci
+                    .map(|c| c.descrizione.clone())
+                    .unwrap_or_else(|| format!("Codice {} sconosciuto", g.cod)),
                 perc,
                 classe: ci.map(|c| c.classe).unwrap_or(ClasseIva::Imponibile),
                 natura: ci.map(|c| c.natura.clone()).unwrap_or_default(),
@@ -211,16 +219,29 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
     let tot_iva = round2(riep.iter().map(|r| r.imposta).sum());
     let non_soggetto: f64 = riep
         .iter()
-        .filter(|r| matches!(r.classe, ClasseIva::NonImponibile | ClasseIva::Esente | ClasseIva::FuoriCampo | ClasseIva::Escluso) || az.regime_fiscale == "RF19")
+        .filter(|r| {
+            matches!(
+                r.classe,
+                ClasseIva::NonImponibile | ClasseIva::Esente | ClasseIva::FuoriCampo | ClasseIva::Escluso
+            ) || az.regime_fiscale == "RF19"
+        })
         .map(|r| r.imponibile)
         .sum();
     let bollo_suggerito = az.proponi_bollo && doc.tipo.is_fattura_elettronica() && non_soggetto > SOGLIA_BOLLO;
 
-    let bollo = if doc.bollo_addebitato { round2(doc.bollo_virtuale) } else { 0.0 };
+    let bollo = if doc.bollo_addebitato {
+        round2(doc.bollo_virtuale)
+    } else {
+        0.0
+    };
     let tot_doc = round2(tot_netto + tot_iva + bollo);
 
     let imponibile_ritenuta = round2(imp_ra * az.perc_imponibile_ritenuta / 100.0);
-    let ritenuta = if doc.ritenuta_attiva { round2(imponibile_ritenuta * doc.perc_ritenuta / 100.0) } else { 0.0 };
+    let ritenuta = if doc.ritenuta_attiva {
+        round2(imponibile_ritenuta * doc.perc_ritenuta / 100.0)
+    } else {
+        0.0
+    };
     let netto_a_pagare = round2(tot_doc - ritenuta);
 
     Totali {
@@ -263,9 +284,28 @@ mod tests {
         let iva = defaults::codici_iva();
         let az = Azienda::default();
         let mut d = Documento::nuovo(TipoDoc::I, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
-        d.righe.push(RigaDoc { descrizione: "A".into(), qta: 3.0, prezzo_netto: 10.0, sconti: "10".into(), cod_iva: "22".into(), ..Default::default() });
-        d.righe.push(RigaDoc { descrizione: "B".into(), qta: 1.0, prezzo_netto: 0.33, cod_iva: "22".into(), ..Default::default() });
-        d.righe.push(RigaDoc { descrizione: "C".into(), qta: 1.0, prezzo_netto: 100.0, cod_iva: "4".into(), ..Default::default() });
+        d.righe.push(RigaDoc {
+            descrizione: "A".into(),
+            qta: 3.0,
+            prezzo_netto: 10.0,
+            sconti: "10".into(),
+            cod_iva: "22".into(),
+            ..Default::default()
+        });
+        d.righe.push(RigaDoc {
+            descrizione: "B".into(),
+            qta: 1.0,
+            prezzo_netto: 0.33,
+            cod_iva: "22".into(),
+            ..Default::default()
+        });
+        d.righe.push(RigaDoc {
+            descrizione: "C".into(),
+            qta: 1.0,
+            prezzo_netto: 100.0,
+            cod_iva: "4".into(),
+            ..Default::default()
+        });
         let t = calcola_totali(&d, &iva, &az);
         assert_eq!(t.riepilogo[0].cod_iva, "22");
         assert!((t.riepilogo[0].imponibile - 27.33).abs() < 1e-9);

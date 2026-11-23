@@ -153,7 +153,10 @@ fn tipo_anag_da(s: &str) -> TipoAnagrafica {
 pub fn is_sqlite(p: &Path) -> bool {
     use std::io::Read;
     let mut buf = [0u8; 16];
-    std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut buf)).map(|_| &buf == b"SQLite format 3\0").unwrap_or(false)
+    std::fs::File::open(p)
+        .and_then(|mut f| f.read_exact(&mut buf))
+        .map(|_| &buf == b"SQLite format 3\0")
+        .unwrap_or(false)
 }
 
 impl SqliteStore {
@@ -162,18 +165,36 @@ impl SqliteStore {
             std::fs::create_dir_all(dir).map_err(e)?;
         }
         let conn = Connection::open(path).map_err(e)?;
-        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;").map_err(e)?;
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")
+            .map_err(e)?;
         conn.execute_batch(SCHEMA).map_err(e)?;
-        let v: Option<String> = conn.query_row("SELECT valore FROM config WHERE chiave = 'versione_schema'", [], |r| r.get(0)).optional().map_err(e)?;
+        let v: Option<String> = conn
+            .query_row("SELECT valore FROM config WHERE chiave = 'versione_schema'", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(e)?;
         if v.is_none() {
-            conn.execute("INSERT INTO config(chiave, valore) VALUES ('versione_schema', ?1)", [VERSIONE_SCHEMA.to_string()]).map_err(e)?;
+            conn.execute(
+                "INSERT INTO config(chiave, valore) VALUES ('versione_schema', ?1)",
+                [VERSIONE_SCHEMA.to_string()],
+            )
+            .map_err(e)?;
         }
-        Ok(Self { conn, path: path.to_path_buf() })
+        Ok(Self {
+            conn,
+            path: path.to_path_buf(),
+        })
     }
 
     /// Il database contiene già un archivio?
     pub fn inizializzato(&self) -> bool {
-        self.conn.query_row("SELECT COUNT(*) FROM config WHERE chiave = 'azienda'", [], |r| r.get::<_, i64>(0)).map(|n| n > 0).unwrap_or(false)
+        self.conn
+            .query_row("SELECT COUNT(*) FROM config WHERE chiave = 'azienda'", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|n| n > 0)
+            .unwrap_or(false)
     }
 
     /// Copia di sicurezza coerente del database (anche mentre è aperto)
@@ -181,14 +202,29 @@ impl SqliteStore {
         if dest.exists() {
             std::fs::remove_file(dest).map_err(e)?;
         }
-        self.conn.execute("VACUUM INTO ?1", [dest.display().to_string()]).map_err(e)?;
+        self.conn
+            .execute("VACUUM INTO ?1", [dest.display().to_string()])
+            .map_err(e)?;
         Ok(())
     }
 
     pub fn conteggi(&self) -> Vec<(&'static str, i64)> {
-        let t = [("anagrafiche", "anagrafiche"), ("prodotti", "articoli"), ("documenti", "documenti"), ("righe documento", "documenti_righe"), ("movimenti prima nota", "prima_nota")];
+        let t = [
+            ("anagrafiche", "anagrafiche"),
+            ("prodotti", "articoli"),
+            ("documenti", "documenti"),
+            ("righe documento", "documenti_righe"),
+            ("movimenti prima nota", "prima_nota"),
+        ];
         t.iter()
-            .map(|(n, tab)| (*n, self.conn.query_row(&format!("SELECT COUNT(*) FROM {tab}"), [], |r| r.get(0)).unwrap_or(0)))
+            .map(|(n, tab)| {
+                (
+                    *n,
+                    self.conn
+                        .query_row(&format!("SELECT COUNT(*) FROM {tab}"), [], |r| r.get(0))
+                        .unwrap_or(0),
+                )
+            })
             .collect()
     }
 
@@ -250,8 +286,16 @@ impl SqliteStore {
         let testata = serde_json::to_string(&testata).map_err(e)?;
         let id = d.id as i64;
         // le righe e le scadenze del documento vengono riscritte
-        self.conn.prepare_cached("DELETE FROM documenti_righe WHERE id_doc = ?1").map_err(e)?.execute([id]).map_err(e)?;
-        self.conn.prepare_cached("DELETE FROM documenti_scadenze WHERE id_doc = ?1").map_err(e)?.execute([id]).map_err(e)?;
+        self.conn
+            .prepare_cached("DELETE FROM documenti_righe WHERE id_doc = ?1")
+            .map_err(e)?
+            .execute([id])
+            .map_err(e)?;
+        self.conn
+            .prepare_cached("DELETE FROM documenti_scadenze WHERE id_doc = ?1")
+            .map_err(e)?
+            .execute([id])
+            .map_err(e)?;
         self.conn
             .prepare_cached(
                 "INSERT OR REPLACE INTO documenti(id, tipo, anno, numero, sezionale, data, id_anagrafica, cliente, pagamento, incluso_in, tot_imponibile, tot_iva, tot_documento, testata)
@@ -297,13 +341,25 @@ impl SqliteStore {
                 r.ritenuta,
                 r.gia_movimentata,
                 r.iva_forzata,
-                if r.cod_iva.is_empty() { 0.0 } else { fattura_core::calc::importo_riga(r) }
+                if r.cod_iva.is_empty() {
+                    0.0
+                } else {
+                    fattura_core::calc::importo_riga(r)
+                }
             ])
             .map_err(e)?;
         }
         let mut st = self.conn.prepare_cached("INSERT INTO documenti_scadenze(id_doc, pos, data, importo, pagata, data_pagamento) VALUES (?1,?2,?3,?4,?5,?6)").map_err(e)?;
         for (i, s) in d.scadenze.iter().enumerate() {
-            st.execute(params![id, i as i64, data_db(s.data), s.importo, s.pagata, s.data_pagamento.map(data_db)]).map_err(e)?;
+            st.execute(params![
+                id,
+                i as i64,
+                data_db(s.data),
+                s.importo,
+                s.pagata,
+                s.data_pagamento.map(data_db)
+            ])
+            .map_err(e)?;
         }
         Ok(())
     }
@@ -327,7 +383,11 @@ impl SqliteStore {
     }
 
     fn cancella(&self, tabella: &str, id: u64) -> Result<(), String> {
-        self.conn.prepare_cached(&format!("DELETE FROM {tabella} WHERE id = ?1")).map_err(e)?.execute([id as i64]).map_err(e)?;
+        self.conn
+            .prepare_cached(&format!("DELETE FROM {tabella} WHERE id = ?1"))
+            .map_err(e)?
+            .execute([id as i64])
+            .map_err(e)?;
         Ok(())
     }
 
@@ -389,7 +449,11 @@ impl SqliteStore {
     }
 
     fn config<T: serde::de::DeserializeOwned>(&self, chiave: &str) -> Result<Option<T>, String> {
-        let v: Option<String> = self.conn.query_row("SELECT valore FROM config WHERE chiave = ?1", [chiave], |r| r.get(0)).optional().map_err(e)?;
+        let v: Option<String> = self
+            .conn
+            .query_row("SELECT valore FROM config WHERE chiave = ?1", [chiave], |r| r.get(0))
+            .optional()
+            .map_err(e)?;
         match v {
             Some(s) => serde_json::from_str(&s).map(Some).map_err(e),
             None => Ok(None),
@@ -418,11 +482,20 @@ impl Store for SqliteStore {
         if let Some(v) = self.config::<u32>("progressivo_sdi")? {
             arc.progressivo_sdi = v;
         }
-        if let Some(v) = self.conn.query_row("SELECT valore FROM config WHERE chiave = 'cod_iva_default'", [], |r| r.get::<_, String>(0)).optional().map_err(e)? {
+        if let Some(v) = self
+            .conn
+            .query_row("SELECT valore FROM config WHERE chiave = 'cod_iva_default'", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()
+            .map_err(e)?
+        {
             arc.cod_iva_default = v;
         }
 
-        let s = |r: &rusqlite::Row, i: usize| -> rusqlite::Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
+        let s = |r: &rusqlite::Row, i: usize| -> rusqlite::Result<String> {
+            Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default())
+        };
 
         let mut st = self.conn.prepare("SELECT id, codice, tipo, denominazione, referente, indirizzo, cap, citta, prov, nazione, partita_iva, codice_fiscale, tel, cell, email, pec, codice_sdi, pubblica_amministrazione, pagamento, sconti_default, cod_iva_default, banca, iban, note FROM anagrafiche ORDER BY denominazione").map_err(e)?;
         arc.anagrafiche = st
@@ -526,7 +599,12 @@ impl Store for SqliteStore {
                 docs[i].righe.push(riga);
             }
         }
-        let mut st = self.conn.prepare("SELECT id_doc, data, importo, pagata, data_pagamento FROM documenti_scadenze ORDER BY id_doc, pos").map_err(e)?;
+        let mut st = self
+            .conn
+            .prepare(
+                "SELECT id_doc, data, importo, pagata, data_pagamento FROM documenti_scadenze ORDER BY id_doc, pos",
+            )
+            .map_err(e)?;
         let mut rows = st.query([]).map_err(e)?;
         while let Some(r) = rows.next().map_err(e)? {
             let id_doc = r.get::<_, i64>(0).map_err(e)? as u64;
@@ -558,7 +636,10 @@ impl Store for SqliteStore {
             .collect::<rusqlite::Result<_>>()
             .map_err(e)?;
 
-        let mut st = self.conn.prepare("SELECT id, data, descrizione, risorsa, entrata, uscita, id_doc FROM prima_nota ORDER BY id").map_err(e)?;
+        let mut st = self
+            .conn
+            .prepare("SELECT id, data, descrizione, risorsa, entrata, uscita, id_doc FROM prima_nota ORDER BY id")
+            .map_err(e)?;
         arc.prima_nota = st
             .query_map([], |r| {
                 Ok(MovimentoPrimaNota {
@@ -652,7 +733,14 @@ mod tests {
         st.salva(&mut a).unwrap();
         let c = st.carica().unwrap();
         assert!(c.documento(id).is_none());
-        let righe: i64 = st.conn.query_row("SELECT COUNT(*) FROM documenti_righe WHERE id_doc = ?1", [id as i64], |r| r.get(0)).unwrap();
+        let righe: i64 = st
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM documenti_righe WHERE id_doc = ?1",
+                [id as i64],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(righe, 0);
 
         // un file che non è SQLite viene rifiutato

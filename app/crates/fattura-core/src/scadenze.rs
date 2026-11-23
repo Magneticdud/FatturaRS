@@ -8,7 +8,11 @@ use crate::calc::round2;
 use crate::model::{Pagamento, Scadenza};
 
 pub fn fine_mese(d: NaiveDate) -> NaiveDate {
-    let (y, m) = if d.month() == 12 { (d.year() + 1, 1) } else { (d.year(), d.month() + 1) };
+    let (y, m) = if d.month() == 12 {
+        (d.year() + 1, 1)
+    } else {
+        (d.year(), d.month() + 1)
+    };
     NaiveDate::from_ymd_opt(y, m, 1).unwrap() - Duration::days(1)
 }
 
@@ -33,9 +37,18 @@ pub fn calcola_scadenze(data_doc: NaiveDate, totale: f64, pag: Option<&Pagamento
         } else {
             data_doc + Duration::days(gg)
         };
-        let importo = if i + 1 == n { round2(totale - assegnato) } else { round2(totale * perc / 100.0) };
+        let importo = if i + 1 == n {
+            round2(totale - assegnato)
+        } else {
+            round2(totale * perc / 100.0)
+        };
         assegnato += importo;
-        out.push(Scadenza { data: d, importo, pagata: false, data_pagamento: None });
+        out.push(Scadenza {
+            data: d,
+            importo,
+            pagata: false,
+            data_pagamento: None,
+        });
     }
     out
 }
@@ -47,7 +60,10 @@ mod tests {
 
     #[test]
     fn riba_30_60() {
-        let p = pagamenti().into_iter().find(|p| p.nome == "RIBA 30-60 gg F.M.").unwrap();
+        let p = pagamenti()
+            .into_iter()
+            .find(|p| p.nome == "RIBA 30-60 gg F.M.")
+            .unwrap();
         let s = calcola_scadenze(NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(), 100.01, Some(&p));
         let s2 = calcola_scadenze(NaiveDate::from_ymd_opt(2026, 11, 1).unwrap(), 10.0, Some(&p));
         assert_eq!(s2[1].data, NaiveDate::from_ymd_opt(2027, 1, 31).unwrap());

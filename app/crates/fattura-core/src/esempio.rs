@@ -21,7 +21,15 @@ pub fn archivio_esempio(oggi: NaiveDate) -> Archivio {
         iban: "IT60 X054 2811 1010 0000 0123 456".into(),
         ..Azienda::default()
     };
-    let cli = |a: &mut Archivio, nome: &str, ind: &str, cap: &str, citta: &str, prov: &str, piva: &str, pag: &str, sconti: &str| {
+    let cli = |a: &mut Archivio,
+               nome: &str,
+               ind: &str,
+               cap: &str,
+               citta: &str,
+               prov: &str,
+               piva: &str,
+               pag: &str,
+               sconti: &str| {
         a.salva_anagrafica(Anagrafica {
             tipo: TipoAnagrafica::Cliente,
             denominazione: nome.into(),
@@ -34,13 +42,46 @@ pub fn archivio_esempio(oggi: NaiveDate) -> Archivio {
             codice_sdi: "0000000".into(),
             pagamento: pag.into(),
             sconti_default: sconti.into(),
-            email: format!("amministrazione@{}.it", nome.split_whitespace().next().unwrap_or("cliente").to_lowercase()),
+            email: format!(
+                "amministrazione@{}.it",
+                nome.split_whitespace().next().unwrap_or("cliente").to_lowercase()
+            ),
             ..Default::default()
         })
     };
-    let c1 = cli(&mut a, "Studio Verdi Associati", "Corso Italia 45", "20122", "Milano", "MI", "09876543210", "Bonifico 30 gg F.M.", "");
-    let c2 = cli(&mut a, "Bianchi Arredamenti S.n.c.", "Via Garibaldi 8", "37121", "Verona", "VR", "11223344556", "RIBA 30-60 gg F.M.", "5");
-    let c3 = cli(&mut a, "Hotel Lago Azzurro", "Lungolago 3", "25019", "Sirmione", "BS", "22334455667", "Bonifico vista fattura", "");
+    let c1 = cli(
+        &mut a,
+        "Studio Verdi Associati",
+        "Corso Italia 45",
+        "20122",
+        "Milano",
+        "MI",
+        "09876543210",
+        "Bonifico 30 gg F.M.",
+        "",
+    );
+    let c2 = cli(
+        &mut a,
+        "Bianchi Arredamenti S.n.c.",
+        "Via Garibaldi 8",
+        "37121",
+        "Verona",
+        "VR",
+        "11223344556",
+        "RIBA 30-60 gg F.M.",
+        "5",
+    );
+    let c3 = cli(
+        &mut a,
+        "Hotel Lago Azzurro",
+        "Lungolago 3",
+        "25019",
+        "Sirmione",
+        "BS",
+        "22334455667",
+        "Bonifico vista fattura",
+        "",
+    );
     let _ = a.salva_anagrafica(Anagrafica {
         tipo: TipoAnagrafica::Fornitore,
         denominazione: "Forniture Ufficio Nord S.p.A.".into(),
@@ -67,10 +108,42 @@ pub fn archivio_esempio(oggi: NaiveDate) -> Archivio {
             ..Default::default()
         })
     };
-    let a1 = art(&mut a, "SCR-120", "Scrivania operativa 120x80", "Scrivanie", "pz", 289.0, 160.0);
-    let a2 = art(&mut a, "SED-ERG", "Seduta ergonomica con braccioli", "Sedute", "pz", 199.0, 110.0);
-    let a3 = art(&mut a, "CAS-3C", "Cassettiera 3 cassetti su ruote", "Contenitori", "pz", 149.0, 80.0);
-    let a4 = art(&mut a, "LAM-LED", "Lampada da tavolo LED", "Illuminazione", "pz", 59.9, 28.0);
+    let a1 = art(
+        &mut a,
+        "SCR-120",
+        "Scrivania operativa 120x80",
+        "Scrivanie",
+        "pz",
+        289.0,
+        160.0,
+    );
+    let a2 = art(
+        &mut a,
+        "SED-ERG",
+        "Seduta ergonomica con braccioli",
+        "Sedute",
+        "pz",
+        199.0,
+        110.0,
+    );
+    let a3 = art(
+        &mut a,
+        "CAS-3C",
+        "Cassettiera 3 cassetti su ruote",
+        "Contenitori",
+        "pz",
+        149.0,
+        80.0,
+    );
+    let a4 = art(
+        &mut a,
+        "LAM-LED",
+        "Lampada da tavolo LED",
+        "Illuminazione",
+        "pz",
+        59.9,
+        28.0,
+    );
     let a5 = a.salva_articolo(Articolo {
         codice: "MONT".into(),
         descrizione: "Montaggio e installazione".into(),
@@ -82,7 +155,12 @@ pub fn archivio_esempio(oggi: NaiveDate) -> Archivio {
     });
 
     // Carico iniziale di magazzino
-    let forn = a.anagrafiche.iter().find(|x| x.tipo == TipoAnagrafica::Fornitore).map(|x| x.id).unwrap();
+    let forn = a
+        .anagrafiche
+        .iter()
+        .find(|x| x.tipo == TipoAnagrafica::Fornitore)
+        .map(|x| x.id)
+        .unwrap();
     let d0 = oggi - chrono::Duration::days(60);
     let mut arr = a.nuovo_documento(TipoDoc::H, d0);
     a.imposta_cliente(&mut arr, forn);

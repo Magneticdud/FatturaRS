@@ -25,7 +25,10 @@ pub fn archivio_predefinito() -> PathBuf {
 }
 pub fn ultimo_archivio() -> Option<PathBuf> {
     let p = cartella_dati().join("ultimo.txt");
-    std::fs::read_to_string(p).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.exists())
+    std::fs::read_to_string(p)
+        .ok()
+        .map(|s| PathBuf::from(s.trim()))
+        .filter(|p| p.exists())
 }
 
 pub fn ricorda_archivio(p: &Path) {
@@ -36,7 +39,10 @@ pub fn ricorda_archivio(p: &Path) {
 /// Apre un file con il programma predefinito (browser per l'HTML).
 pub fn apri_file(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    let r = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(p).spawn();
+    let r = std::process::Command::new("cmd")
+        .args(["/C", "start", ""])
+        .arg(p)
+        .spawn();
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(p).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -47,6 +53,15 @@ pub fn apri_file(p: &Path) -> Result<(), String> {
 pub fn file_temporaneo(nome: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("fattura-rs");
     let _ = std::fs::create_dir_all(&dir);
-    let safe: String = nome.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect();
+    let safe: String = nome
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     dir.join(safe)
 }
