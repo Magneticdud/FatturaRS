@@ -141,12 +141,12 @@ pub fn finestra(app: &mut App, ctx: &egui::Context) {
             ui.label(nome(&st.destinazione));
             if ui.button("Scegli...").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
-                    .add_filter("Archivio", &["efdb"])
-                    .set_file_name("archivio.efdb")
+                    .add_filter("Archivio", &["sqlite"])
+                    .set_file_name("archivio.sqlite")
                     .save_file()
                 {
                     st.destinazione = Some(if p.extension().is_none() {
-                        p.with_extension("efdb")
+                        p.with_extension("sqlite")
                     } else {
                         p
                     });

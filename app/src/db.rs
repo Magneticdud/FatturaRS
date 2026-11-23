@@ -1,4 +1,4 @@
-//! Database SQLite dell'archivio (file .efdb).
+//! Database SQLite dell'archivio (file .sqlite).
 //!
 //! Ogni tipo di dato ha la sua tabella con colonne vere e indici sulle colonne
 //! usate per cercare (cliente, data, tipo/anno/numero, codice prodotto...).
@@ -705,7 +705,10 @@ impl Store for SqliteStore {
 /// Apre un archivio esistente. Un file che non è un database SQLite viene rifiutato.
 pub fn apri_archivio(path: &Path) -> Result<(Archivio, SqliteStore), String> {
     if path.exists() && !is_sqlite(path) {
-        return Err(format!("{} non è un archivio (database SQLite .efdb)", path.display()));
+        return Err(format!(
+            "{} non è un archivio (database SQLite .sqlite)",
+            path.display()
+        ));
     }
     let st = SqliteStore::apri(path)?;
     let arc = st.carica()?;
@@ -721,7 +724,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fattura-rs-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("prova.efdb");
+        let p = dir.join("prova.sqlite");
         let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
         let mut a = fattura_core::esempio::archivio_esempio(oggi);
         let st = SqliteStore::apri(&p).unwrap();
@@ -761,7 +764,7 @@ mod tests {
         assert_eq!(righe, 0);
 
         // un file che non è SQLite viene rifiutato
-        let altro = dir.join("non_db.efdb");
+        let altro = dir.join("non_db.sqlite");
         std::fs::write(&altro, "testo").unwrap();
         assert!(apri_archivio(&altro).is_err());
         let _ = std::fs::remove_dir_all(&dir);
@@ -775,7 +778,7 @@ mod tests {
         let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
 
         // archivio creato con lo schema 1 (righe senza prezzo_ivato): si apre e si aggiorna
-        let vecchio = dir.join("vecchio.efdb");
+        let vecchio = dir.join("vecchio.sqlite");
         {
             let c = Connection::open(&vecchio).unwrap();
             c.execute_batch(&SCHEMA.replace(" prezzo_ivato REAL NOT NULL DEFAULT 0,", ""))
@@ -821,7 +824,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fattura-rs-vol-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("volume.efdb");
+        let p = dir.join("volume.sqlite");
         let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
         let mut a = fattura_core::esempio::archivio_esempio(oggi);
         let base = a.documenti.iter().find(|d| d.tipo == TipoDoc::I).unwrap().clone();

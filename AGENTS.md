@@ -21,7 +21,7 @@ cargo test --workspace --release -- --ignored volume    # prova di carico, solo 
 cargo run --bin fattura-desktop -- --screenshot out.png # screenshot della UI su archivio d'esempio
                                                         # in memoria (apre la finestra, non tocca dati veri)
 scripts/prepara-firebird25.sh                           # Firebird 2.5 embedded per --importa-easyfatt
-cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuovo.efdb \
+cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuovo.sqlite \
     --firebird ~/.cache/fattura-rs/firebird25           # importazione Easyfatt (scrivere fuori dal repo)
 ```
 
@@ -53,4 +53,4 @@ cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuo
 
 - `app/target/`, `agent-session.jsonl`, `build-activity.log`, `usage.json`, `inbox/`, `pinned/`
   sono ignorati da git (vedi `.gitignore`).
-- Non committare archivi `.efdb` con dati reali di clienti.
+- Non committare archivi `.sqlite` con dati reali di clienti.

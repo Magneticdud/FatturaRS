@@ -245,7 +245,7 @@ impl App {
 
     pub fn nuovo_archivio(&mut self, p: PathBuf, esempio: bool) {
         let p = if p.extension().is_none() {
-            p.with_extension("efdb")
+            p.with_extension("sqlite")
         } else {
             p
         };

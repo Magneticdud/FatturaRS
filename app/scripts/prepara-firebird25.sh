@@ -5,7 +5,7 @@
 # recenti non hanno più). Non installa niente nel sistema e non richiede root.
 #
 # Uso:  scripts/prepara-firebird25.sh [cartella]     (predefinita: ~/.cache/fattura-rs/firebird25)
-# Poi:  fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella>
+# Poi:  fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird <cartella>
 set -eu
 
 DEST="${1:-${XDG_CACHE_HOME:-$HOME/.cache}/fattura-rs/firebird25}"
@@ -43,4 +43,4 @@ for lib in ncurses tinfo; do
 done
 
 echo "Firebird 2.5 pronto in: $DEST"
-echo "Importazione:  fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird \"$DEST\""
+echo "Importazione:  fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird \"$DEST\""

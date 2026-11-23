@@ -47,8 +47,8 @@ fn main() -> eframe::Result<()> {
                 i += 1;
             }
             "--help" | "-h" => {
-                println!("Uso: fattura-desktop [archivio.efdb] [--screenshot file.png] [--sezione home|vendite|clienti|prodotti|...]");
-                println!("     fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella Firebird 2.5> [--json tabelle.json]");
+                println!("Uso: fattura-desktop [archivio.sqlite] [--screenshot file.png] [--sezione home|vendite|clienti|prodotti|...]");
+                println!("     fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird <cartella Firebird 2.5> [--json tabelle.json]");
                 return Ok(());
             }
             s if !s.starts_with("--") => archivio = Some(PathBuf::from(s)),

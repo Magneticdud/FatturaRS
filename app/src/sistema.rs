@@ -48,7 +48,7 @@ pub fn cartella_firebird() -> PathBuf {
 }
 
 pub fn archivio_predefinito() -> PathBuf {
-    cartella_dati().join("archivio.efdb")
+    cartella_dati().join("archivio.sqlite")
 }
 pub fn ultimo_archivio() -> Option<PathBuf> {
     let p = cartella_dati().join("ultimo.txt");

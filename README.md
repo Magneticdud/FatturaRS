@@ -24,8 +24,8 @@ cd app
 cargo run --release --bin fattura-desktop
 ```
 
-Opzioni: `fattura-desktop [archivio.efdb] [--sezione vendite] [--screenshot file.png]`.
-L'archivio è un file SQLite `.efdb`, nessun server da installare.
+Opzioni: `fattura-desktop [archivio.sqlite] [--sezione vendite] [--screenshot file.png]`.
+L'archivio è un file SQLite `.sqlite`, nessun server da installare.
 
 ## Struttura del repository
 

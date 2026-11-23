@@ -896,7 +896,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 let righe_db: Vec<(&str, i64)> = app.store.as_ref().map(|s| s.conteggi()).unwrap_or_default();
                 egui::Grid::new("db_info").num_columns(2).spacing([10.0, 4.0]).show(ui, |ui| {
                     ui.label("Database");
-                    ui.label(RichText::new("SQLite (file .efdb), nessun server da installare").strong());
+                    ui.label(RichText::new("SQLite (file .sqlite), nessun server da installare").strong());
                     ui.end_row();
                     ui.label("Struttura");
                     ui.label("Una tabella per anagrafiche, prodotti, documenti, righe, scadenze, magazzino e prima nota, con indici per le ricerche");
@@ -916,17 +916,17 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if pulsante(ui, "📂 Apri archivio...") {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Archivio", &["efdb"]).pick_file() {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("Archivio", &["sqlite"]).pick_file() {
                             app.apri_archivio(p);
                         }
                     }
                     if pulsante(ui, "🗋 Nuovo archivio vuoto...") {
-                        if let Some(p) = rfd::FileDialog::new().set_file_name("archivio.efdb").save_file() {
+                        if let Some(p) = rfd::FileDialog::new().set_file_name("archivio.sqlite").save_file() {
                             app.nuovo_archivio(p, false);
                         }
                     }
                     if pulsante(ui, "🗋 Nuovo archivio d'esempio...") {
-                        if let Some(p) = rfd::FileDialog::new().set_file_name("esempio.efdb").save_file() {
+                        if let Some(p) = rfd::FileDialog::new().set_file_name("esempio.sqlite").save_file() {
                             app.nuovo_archivio(p, true);
                         }
                     }
@@ -934,7 +934,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                         crate::ui_import::apri(app);
                     }
                     if pulsante(ui, "🗐 Copia di sicurezza...") {
-                        let nome = format!("backup_{}.efdb", app.oggi().format("%Y%m%d"));
+                        let nome = format!("backup_{}.sqlite", app.oggi().format("%Y%m%d"));
                         if let Some(p) = rfd::FileDialog::new().set_file_name(&nome).save_file() {
                             let r = match &app.store {
                                 Some(st) => st.copia_in(&p),

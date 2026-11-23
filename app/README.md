@@ -25,7 +25,7 @@ pronta per diventare anche una webapp.
 Su Windows serve la toolchain Rust MSVC; l'eseguibile è `target/release/fattura-desktop.exe`.
 Su Linux `target/release/fattura-desktop`.
 
-Opzioni: `fattura-desktop [archivio.efdb] [--sezione vendite] [--screenshot file.png]`.
+Opzioni: `fattura-desktop [archivio.sqlite] [--sezione vendite] [--screenshot file.png]`.
 
 ## Importare un archivio Easyfatt
 
@@ -36,7 +36,7 @@ embedded di Firebird 2.5, che si usa solo durante l'importazione.
 
 Poi dall'app: Impostazioni → Archivio → "Importa da Easyfatt...", oppure da riga di comando:
 
-    fattura-desktop --importa-easyfatt "Archivio.eft" nuovo.efdb --firebird ~/.cache/fattura-rs/firebird25
+    fattura-desktop --importa-easyfatt "Archivio.eft" nuovo.sqlite --firebird ~/.cache/fattura-rs/firebird25
 
 Il file `.eft` non viene modificato (si legge da una copia temporanea). La destinazione è un file
 nuovo oppure un archivio vuoto creato dall'app (Impostazioni → "Nuovo archivio vuoto"); un archivio
@@ -52,7 +52,7 @@ la trova da solo.
 
 - `crates/fattura-core`: modelli, calcoli, numerazione, scadenze, magazzino, fattura elettronica, stampa HTML.
   Nessuna dipendenza grafica; salvataggio dietro il trait `Store`, con l'elenco dei record cambiati (`Archivio::modifiche`).
-- `src/db.rs`: database SQLite (file `.efdb`, incluso nel programma, nessun server). Tabelle anagrafiche, articoli,
+- `src/db.rs`: database SQLite (file `.sqlite`, incluso nel programma, nessun server). Tabelle anagrafiche, articoli,
   documenti, documenti_righe, documenti_scadenze, movimenti_magazzino, prima_nota, config, con indici.
   Ogni salvataggio scrive solo i record cambiati in una transazione. Prova di carico
   (`cargo test --release -- --ignored volume`): 5.000 clienti e 30.000 documenti, apertura ~0,3 s,

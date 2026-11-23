@@ -1,6 +1,6 @@
 //! Importazione da Danea Easyfatt da riga di comando:
 //!
-//!     fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella Firebird 2.5>
+//!     fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird <cartella Firebird 2.5>
 //!
 //! La destinazione è un file nuovo oppure un archivio vuoto (creato con "Nuovo archivio vuoto").
 //! Il file `.eft` è un database Firebird 2.5: si legge con la libreria embedded di Firebird 2.5
@@ -46,7 +46,7 @@ pub fn opzioni(args: &[String]) -> Result<Opzioni, String> {
         i += 1;
     }
     let [sorgente, destinazione] = <[PathBuf; 2]>::try_from(pos)
-        .map_err(|_| "Uso: fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella Firebird 2.5> [--json tabelle.json]".to_string())?;
+        .map_err(|_| "Uso: fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird <cartella Firebird 2.5> [--json tabelle.json]".to_string())?;
     Ok(Opzioni {
         sorgente,
         destinazione,
@@ -292,7 +292,7 @@ mod tests {
         std::fs::write(&json, serde_json::to_string(&dati).unwrap()).unwrap();
 
         // archivio vuoto, come "Nuovo archivio vuoto"
-        let vuoto = dir.join("vuoto.efdb");
+        let vuoto = dir.join("vuoto.sqlite");
         let st = crate::db::SqliteStore::apri(&vuoto).unwrap();
         let mut a = fattura_core::Archivio::default();
         st.salva(&mut a).unwrap();
@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(crate::db::apri_archivio(&vuoto).unwrap().0.anagrafiche.len(), 1);
 
         // un file che non è un archivio viene rifiutato
-        let altro = dir.join("altro.efdb");
+        let altro = dir.join("altro.sqlite");
         std::fs::write(&altro, "testo").unwrap();
         assert!(esegui(&o(&altro)).is_err());
         let _ = std::fs::remove_dir_all(&dir);
