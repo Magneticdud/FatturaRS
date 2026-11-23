@@ -1,0 +1,10 @@
+[package]
+license = "AGPL-3.0-or-later"
+name = "fattura-core"
+version = "0.1.0"
+edition = "2021"
+description = "Nucleo senza interfaccia: modelli, calcoli, numerazione, scadenze, fattura elettronica. Compilabile anche per wasm32 / server web."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }

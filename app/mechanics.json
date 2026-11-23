@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "sconti a cascata: fattore = prodotto (1 - s/100)", "group": "calcoli", "value": "10+5 => 0.855"},
+    {"name": "costante divisore sconto", "group": "calcoli", "value": 100.0},
+    {"name": "messaggio sconto non valido", "group": "calcoli", "value": "Sconto non valido; esempi di sconti validi: \"10%\", \"10+5+7%\""},
+    {"name": "sconti negativi ammessi", "group": "calcoli", "value": false},
+    {"name": "Iva calcolata sul totale per aliquota", "group": "calcoli", "value": true},
+    {"name": "ordine riepilogo Iva", "group": "calcoli", "value": "aliquota decrescente, poi codice"},
+    {"name": "codice Iva cassa previdenziale", "group": "calcoli", "value": "aliquota più alta, poi |imponibile| più alto"},
+    {"name": "base ritenuta = righe soggette a ritenuta", "group": "calcoli", "value": true},
+    {"name": "arrotondamento importo riga", "group": "calcoli", "value": 2, "unit": "decimali", "estimated": true},
+    {"name": "percentuale ritenuta predefinita", "group": "fiscale", "value": 20, "unit": "%", "estimated": true},
+    {"name": "soglia bollo virtuale", "group": "fiscale", "value": 77.47, "unit": "EUR"},
+    {"name": "importo bollo virtuale", "group": "fiscale", "value": 2.0, "unit": "EUR", "estimated": true},
+    {"name": "rate massime per pagamento", "group": "pagamenti", "value": 8},
+    {"name": "multipli di 30 gg F.M. contati come mesi", "group": "pagamenti", "value": true, "estimated": true},
+    {"name": "ultima rata assorbe arrotondamento", "group": "pagamenti", "value": true, "estimated": true},
+    {"name": "gruppo numerazione fatture", "group": "numerazione", "value": "I,F,P,N,O,M"},
+    {"name": "fattura -> nota d'accredito", "group": "documenti", "value": "F,I,P -> N"},
+    {"name": "preventivo includibile in", "group": "documenti", "value": "C,G,A,L,D,B,R,F,I,P"},
+    {"name": "DDT includibile in", "group": "documenti", "value": "R,I,P"},
+    {"name": "TipoDocumento SDI nota d'accredito", "group": "fattura elettronica", "value": "TD04"},
+    {"name": "TipoDocumento SDI nota d'addebito", "group": "fattura elettronica", "value": "TD05"},
+    {"name": "TipoDocumento SDI parcella", "group": "fattura elettronica", "value": "TD06", "estimated": true},
+    {"name": "regime forfettario", "group": "fiscale", "value": "RF19"},
+    {"name": "aliquota Iva predefinita", "group": "fiscale", "value": 22, "unit": "%", "estimated": true}
+  ]
+}

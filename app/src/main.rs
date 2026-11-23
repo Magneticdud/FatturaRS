@@ -1,0 +1,63 @@
+//! Gestionale di fatturazione - app desktop (Linux e Windows) con eframe/egui.
+//! Tutta la logica sta nel crate `fattura-core`; qui c'è solo l'interfaccia.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod app;
+mod db;
+mod sistema;
+mod ui_altro;
+mod ui_anag;
+mod ui_art;
+mod ui_doc;
+mod widgets;
+
+use std::path::PathBuf;
+
+fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let mut screenshot: Option<PathBuf> = None;
+    let mut archivio: Option<PathBuf> = None;
+    let mut sezione: Option<String> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--screenshot" if i + 1 < args.len() => {
+                screenshot = Some(PathBuf::from(&args[i + 1]));
+                i += 1;
+            }
+            "--sezione" if i + 1 < args.len() => {
+                sezione = Some(args[i + 1].clone());
+                i += 1;
+            }
+            "--help" | "-h" => {
+                println!("Uso: fattura-desktop [archivio.efdb] [--screenshot file.png] [--sezione home|vendite|clienti|prodotti|...]");
+                return Ok(());
+            }
+            s if !s.starts_with("--") => archivio = Some(PathBuf::from(s)),
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Fattura RS - Gestionale fatturazione")
+        .with_inner_size([1366.0, 820.0])
+        .with_min_inner_size([960.0, 600.0]);
+    let mut options = eframe::NativeOptions::default();
+    if screenshot.is_some() {
+        viewport = viewport.with_active(false);
+        #[cfg(windows)]
+        {
+            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        }
+        options.run_and_return = true;
+    }
+    options.viewport = viewport;
+
+    eframe::run_native(
+        "fattura-rs",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, archivio, screenshot, sezione)))),
+    )
+}

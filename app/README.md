@@ -1,0 +1,52 @@
+# Fattura RS
+
+Gestionale di fatturazione scritto in Rust, per Linux e Windows, con la struttura
+pronta per diventare anche una webapp.
+
+## Cosa fa
+
+- Clienti e fornitori, prodotti con 3 listini, costo, scorta minima
+- Documenti di vendita: preventivi, ordini, rapporti di intervento, DDT, pro-forma,
+  avvisi di parcella, fatture, fatture accompagnatorie, parcelle, note d'accredito/addebito,
+  autofatture, vendite al banco, ricevute fiscali
+- Documenti d'acquisto: ordini fornitore, arrivi merce, fatture e note d'accredito fornitore
+- Trasformazione di documenti (preventivo → ordine → DDT → fattura differita, fattura → nota d'accredito)
+- Sconti a cascata (es. 10+5%), riepilogo Iva per aliquota, ritenuta d'acconto, cassa previdenziale,
+  bollo virtuale, spese
+- Scadenze automatiche secondo il pagamento, scadenziario incassi/pagamenti, prima nota con saldi
+- Magazzino: giacenze, impegni, movimenti manuali
+- Stampa (pagina HTML da stampare o salvare in PDF dal browser) e fattura elettronica XML (FPR12/FPA12)
+- Analisi: fatturato mensile, migliori clienti, prodotti più venduti; esportazione CSV
+
+## Compilare
+
+    cargo build --release
+
+Su Windows serve la toolchain Rust MSVC; l'eseguibile è `target/release/fattura-desktop.exe`.
+Su Linux `target/release/fattura-desktop`.
+
+Opzioni: `fattura-desktop [archivio.efdb] [--sezione vendite] [--screenshot file.png]`.
+
+## Struttura (pensata per il web)
+
+- `crates/fattura-core`: modelli, calcoli, numerazione, scadenze, magazzino, fattura elettronica, stampa HTML.
+  Nessuna dipendenza grafica; salvataggio dietro il trait `Store`, con l'elenco dei record cambiati (`Archivio::modifiche`).
+- `src/db.rs`: database SQLite (file `.efdb`, incluso nel programma, nessun server). Tabelle anagrafiche, articoli,
+  documenti, documenti_righe, documenti_scadenze, movimenti_magazzino, prima_nota, config, con indici.
+  Ogni salvataggio scrive solo i record cambiati in una transazione. Prova di carico
+  (`cargo test --release -- --ignored volume`): 5.000 clienti e 30.000 documenti, apertura ~0,3 s,
+  salvataggio di una modifica < 1 ms.
+- `src/`: interfaccia desktop eframe/egui.
+
+Per la webapp ci sono due strade:
+1. la stessa interfaccia egui compilata per `wasm32-unknown-unknown` con `eframe::WebRunner`
+   e uno `Store` che salva su un server o nello storage del browser;
+2. un server HTTP (es. axum) che espone l'`Archivio` come API JSON e un front-end web separato:
+   tutti i modelli sono già serializzabili.
+
+Le regole di calcolo sono documentate in `MECHANICS.md`.
+
+## Licenza
+
+Fattura RS è distribuito secondo la [GNU Affero General Public License](../LICENSE),
+versione 3 o, a tua scelta, qualsiasi versione successiva (`AGPL-3.0-or-later`).

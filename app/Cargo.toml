@@ -1,0 +1,31 @@
+[workspace]
+members = [".", "crates/fattura-core"]
+resolver = "2"
+
+[package]
+license = "AGPL-3.0-or-later"
+name = "fattura-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Gestionale di fatturazione (Rust, desktop Linux/Windows, nucleo pronto per webapp)"
+
+[[bin]]
+name = "fattura-desktop"
+path = "src/main.rs"
+
+[dependencies]
+fattura-core = { path = "crates/fattura-core" }
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11", "clipboard", "accesskit"] }
+egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rfd = "0.15"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = "1"
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
+
+[profile.dev]
+opt-level = 1
