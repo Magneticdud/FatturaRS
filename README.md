@@ -44,6 +44,26 @@ cargo test --workspace
 cargo test --workspace --release -- --ignored volume   # prova di carico (5.000 clienti, 30.000 documenti)
 ```
 
+## Formattazione e git hook
+
+Il codice è formattato con `rustfmt` (configurazione in [`app/rustfmt.toml`](app/rustfmt.toml)):
+
+```sh
+cd app
+cargo fmt --all
+```
+
+In [`.githooks/pre-commit`](.githooks/pre-commit) c'è un hook che blocca il commit se il codice
+Rust non è formattato (`cargo fmt --all --check`). Scatta solo quando nel commit ci sono file
+`.rs` o `rustfmt.toml`. Va attivato una volta per ogni clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Se il commit viene bloccato, lancia `cargo fmt --all` in `app/`, riaggiungi i file con
+`git add` e ripeti il commit. Per saltare il controllo una volta: `git commit --no-verify`.
+
 ## Licenza
 
 Fattura RS è distribuito secondo la [GNU Affero General Public License](LICENSE),
