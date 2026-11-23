@@ -13,6 +13,9 @@ description = "Gestionale di fatturazione (Rust, desktop Linux/Windows, nucleo p
 name = "fattura-desktop"
 path = "src/main.rs"
 
+[build-dependencies]
+winresource = "0.1"
+
 [dependencies]
 fattura-core = { path = "crates/fattura-core" }
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11", "clipboard", "accesskit"] }

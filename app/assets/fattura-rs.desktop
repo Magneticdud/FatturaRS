@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Fattura RS
+Comment=Gestionale di fatturazione
+Exec=fattura-desktop %f
+Icon=fattura-rs
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=fattura-rs

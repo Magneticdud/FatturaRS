@@ -60,7 +60,12 @@ fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Fattura RS - Gestionale fatturazione")
         .with_inner_size([1366.0, 820.0])
-        .with_min_inner_size([960.0, 600.0]);
+        .with_min_inner_size([960.0, 600.0])
+        .with_app_id("fattura-rs");
+    // icona della finestra (barra del titolo, barra delle applicazioni)
+    if let Ok(icona) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icona.png")) {
+        viewport = viewport.with_icon(icona);
+    }
     let mut options = eframe::NativeOptions::default();
     if screenshot.is_some() {
         viewport = viewport.with_active(false);
