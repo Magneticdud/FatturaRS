@@ -171,7 +171,7 @@ pub fn finestra(app: &mut App, ctx: &egui::Context) {
             ui.label(
                 RichText::new(
                     "Serve la libreria di Firebird 2.5: su Linux si prepara una volta con scripts/prepara-firebird25.sh; \
-                     su Windows si sceglie la cartella che contiene fbembed.dll.",
+                     su Windows è la cartella firebird25 distribuita con il programma (contiene fbembed.dll).",
                 )
                 .small()
                 .color(ARANCIO),

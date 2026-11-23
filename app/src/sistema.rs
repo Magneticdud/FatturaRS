@@ -24,6 +24,18 @@ pub fn cartella_dati() -> PathBuf {
 pub fn cartella_firebird() -> PathBuf {
     #[cfg(windows)]
     {
+        // distribuzione: "firebird25" accanto all'eseguibile; sviluppo: app/windows/firebird25
+        // (l'eseguibile è in app/target/<profilo>/)
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+        {
+            for c in [dir.join("firebird25"), dir.join("../../windows/firebird25")] {
+                if c.join("fbembed.dll").exists() {
+                    return c;
+                }
+            }
+        }
         return cartella_dati().join("firebird25");
     }
     #[allow(unreachable_code)]

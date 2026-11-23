@@ -43,7 +43,10 @@ nuovo oppure un archivio vuoto creato dall'app (Impostazioni → "Nuovo archivio
 che contiene già dati viene rifiutato. Accanto all'archivio viene scritto `nuovo.importazione.txt` con quello che è stato
 importato, gli avvisi e il confronto dei totali con quelli salvati da Easyfatt. Con `--json tabelle.json`
 si salvano anche le tabelle lette (si possono poi usare al posto del `.eft`, senza Firebird).
-Su Windows la cartella da indicare con `--firebird` è quella che contiene `fbembed.dll`.
+Su Windows Firebird 2.5 embedded (x64) è già nel repository, in `windows/firebird25/`
+(file ufficiali non modificati, con licenze e provenienza in `LEGGIMI.txt`): per distribuire il
+programma si copia quella cartella accanto a `fattura-desktop.exe`, e il pulsante di importazione
+la trova da solo.
 
 ## Struttura (pensata per il web)
 
