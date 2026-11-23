@@ -25,8 +25,8 @@ pronta per diventare anche una webapp.
 Su Windows serve la toolchain Rust MSVC; l'eseguibile è `target/release/fattura-desktop.exe`.
 Su Linux `target/release/fattura-desktop`.
 
-L'icona sta in `assets/icona.svg` (sorgente); `icona.png` e `icona.ico` ne sono ricavate
-(`magick -background none icona.svg -define icon:auto-resize=256,64,48,32,24,16 icona.ico`).
+L'icona sta in `assets/icona.svg` (sorgente); `icona.png` e `icona.ico` si rigenerano con
+`scripts/genera-icone.sh`.
 Su Windows l'icona è incorporata nell'`.exe` da `build.rs`. Su Linux, per averla nel menu:
 
     install -Dm644 assets/icona.svg ~/.local/share/icons/hicolor/scalable/apps/fattura-rs.svg
