@@ -20,6 +20,21 @@ pub fn cartella_dati() -> PathBuf {
     PathBuf::from(".")
 }
 
+/// Dove `scripts/prepara-firebird25.sh` mette Firebird 2.5 (per l'importazione da Easyfatt)
+pub fn cartella_firebird() -> PathBuf {
+    #[cfg(windows)]
+    {
+        return cartella_dati().join("firebird25");
+    }
+    #[allow(unreachable_code)]
+    match std::env::var("XDG_CACHE_HOME") {
+        Ok(x) if !x.is_empty() => PathBuf::from(x).join("fattura-rs/firebird25"),
+        _ => std::env::var("HOME")
+            .map(|h| PathBuf::from(h).join(".cache/fattura-rs/firebird25"))
+            .unwrap_or_else(|_| PathBuf::from("firebird25")),
+    }
+}
+
 pub fn archivio_predefinito() -> PathBuf {
     cartella_dati().join("archivio.efdb")
 }

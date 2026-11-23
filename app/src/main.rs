@@ -11,6 +11,7 @@ mod ui_altro;
 mod ui_anag;
 mod ui_art;
 mod ui_doc;
+mod ui_import;
 mod widgets;
 
 use std::path::PathBuf;

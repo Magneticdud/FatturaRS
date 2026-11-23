@@ -105,6 +105,7 @@ pub struct App {
     pub filtro_scad: u8,
     pub stato: crate::ui_altro::StatoAltro,
     pub doc_ui: crate::ui_doc::StatoDoc,
+    pub import: crate::ui_import::StatoImport,
     // modalità screenshot
     screenshot: Option<PathBuf>,
     frame: u32,
@@ -198,6 +199,7 @@ impl App {
             filtro_scad: 0,
             stato: Default::default(),
             doc_ui: Default::default(),
+            import: Default::default(),
             screenshot,
             frame: 0,
             shot_done: Arc::new(Mutex::new(None)),
@@ -502,6 +504,7 @@ impl eframe::App for App {
 
         self.conferme(&ctx);
         self.primo_avvio_ui(&ctx);
+        crate::ui_import::finestra(self, &ctx);
     }
 }
 

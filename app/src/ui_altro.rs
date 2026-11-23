@@ -930,6 +930,9 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                             app.nuovo_archivio(p, true);
                         }
                     }
+                    if pulsante(ui, "📥 Importa da Easyfatt...") {
+                        crate::ui_import::apri(app);
+                    }
                     if pulsante(ui, "🗐 Copia di sicurezza...") {
                         let nome = format!("backup_{}.efdb", app.oggi().format("%Y%m%d"));
                         if let Some(p) = rfd::FileDialog::new().set_file_name(&nome).save_file() {

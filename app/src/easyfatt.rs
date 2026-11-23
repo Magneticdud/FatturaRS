@@ -2,6 +2,7 @@
 //!
 //!     fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella Firebird 2.5>
 //!
+//! La destinazione è un file nuovo oppure un archivio vuoto (creato con "Nuovo archivio vuoto").
 //! Il file `.eft` è un database Firebird 2.5: si legge con la libreria embedded di Firebird 2.5
 //! (`libfbembed.so` / `fbembed.dll`, caricata solo qui), da una copia temporanea del file.
 //! La conversione vera e propria è in `fattura_core::easyfatt`.
@@ -55,11 +56,9 @@ pub fn opzioni(args: &[String]) -> Result<Opzioni, String> {
 }
 
 pub fn esegui(o: &Opzioni) -> Result<(), String> {
+    // destinazione: un file nuovo oppure un archivio senza dati (es. "Nuovo archivio vuoto" dell'app)
     if o.destinazione.exists() {
-        return Err(format!(
-            "{} esiste già: l'importazione crea sempre un archivio nuovo",
-            o.destinazione.display()
-        ));
+        controlla_vuoto(&o.destinazione)?;
     }
     let da_json = o.sorgente.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"));
     let dati = if da_json {
@@ -88,8 +87,25 @@ pub fn esegui(o: &Opzioni) -> Result<(), String> {
     let p = o.destinazione.with_extension("importazione.txt");
     std::fs::write(&p, &testo).map_err(|e| format!("{}: {e}", p.display()))?;
     println!("{testo}");
-    println!("Archivio creato: {}", o.destinazione.display());
+    println!("Archivio importato: {}", o.destinazione.display());
     println!("Rapporto salvato in: {}", p.display());
+    Ok(())
+}
+
+/// Un archivio esistente si può usare come destinazione solo se non contiene dati:
+/// l'importazione lo riscrive tutto (impostazioni comprese).
+fn controlla_vuoto(p: &Path) -> Result<(), String> {
+    let (a, _) = crate::db::apri_archivio(p)?;
+    let n = a.anagrafiche.len() + a.articoli.len() + a.documenti.len() + a.prima_nota.len() + a.movimenti.len();
+    if n > 0 {
+        return Err(format!(
+            "{} contiene già dei dati ({} anagrafiche, {} prodotti, {} documenti): l'importazione va fatta in un archivio nuovo o vuoto",
+            p.display(),
+            a.anagrafiche.len(),
+            a.articoli.len(),
+            a.documenti.len()
+        ));
+    }
     Ok(())
 }
 
@@ -250,4 +266,57 @@ fn verifica_riletto(arc: &fattura_core::Archivio, riletto: &fattura_core::Archiv
         "\nVerifica: archivio riletto dal disco, {} documenti con gli stessi totali\n",
         riletto.documenti.len()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fattura_core::store::Store;
+
+    /// Importazione (da dump JSON) in un archivio vuoto creato come fa l'app;
+    /// un archivio con dati viene rifiutato e resta com'era.
+    #[test]
+    fn importa_in_archivio_vuoto_ma_non_in_uno_pieno() {
+        let dir = std::env::temp_dir().join(format!("fattura-rs-imp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // tabelle Easyfatt minime: un cliente
+        let mut dati = DatiEasyfatt::default();
+        let mut cl = Riga::new();
+        cl.insert("IDAnagr".into(), Valore::Intero(1));
+        cl.insert("Nome".into(), Valore::Testo("Cliente Prova".into()));
+        cl.insert("Cliente".into(), Valore::Intero(1));
+        dati.tabelle.insert("TAnagrafica".into(), vec![cl]);
+        let json = dir.join("tabelle.json");
+        std::fs::write(&json, serde_json::to_string(&dati).unwrap()).unwrap();
+
+        // archivio vuoto, come "Nuovo archivio vuoto"
+        let vuoto = dir.join("vuoto.efdb");
+        let st = crate::db::SqliteStore::apri(&vuoto).unwrap();
+        let mut a = fattura_core::Archivio::default();
+        st.salva(&mut a).unwrap();
+        drop(st);
+        let o = |dest: &Path| Opzioni {
+            sorgente: json.clone(),
+            destinazione: dest.to_path_buf(),
+            firebird: None,
+            json: None,
+        };
+        esegui(&o(&vuoto)).unwrap();
+        let (b, _) = crate::db::apri_archivio(&vuoto).unwrap();
+        assert_eq!(b.anagrafiche.len(), 1);
+        assert_eq!(b.anagrafiche[0].denominazione, "Cliente Prova");
+
+        // ora ha dati: una seconda importazione viene rifiutata
+        let e = esegui(&o(&vuoto)).unwrap_err();
+        assert!(e.contains("contiene già dei dati"), "{e}");
+        assert_eq!(crate::db::apri_archivio(&vuoto).unwrap().0.anagrafiche.len(), 1);
+
+        // un file che non è un archivio viene rifiutato
+        let altro = dir.join("altro.efdb");
+        std::fs::write(&altro, "testo").unwrap();
+        assert!(esegui(&o(&altro)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

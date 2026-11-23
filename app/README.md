@@ -33,10 +33,14 @@ Gli archivi di Danea Easyfatt (`.eft`) sono database Firebird 2.5: per leggerli 
 embedded di Firebird 2.5, che si usa solo durante l'importazione.
 
     scripts/prepara-firebird25.sh            # una volta: scarica Firebird 2.5.9 in ~/.cache/fattura-rs/firebird25
+
+Poi dall'app: Impostazioni → Archivio → "Importa da Easyfatt...", oppure da riga di comando:
+
     fattura-desktop --importa-easyfatt "Archivio.eft" nuovo.efdb --firebird ~/.cache/fattura-rs/firebird25
 
-Il file `.eft` non viene modificato (si legge da una copia temporanea) e l'archivio di destinazione
-deve essere nuovo. Accanto all'archivio viene scritto `nuovo.importazione.txt` con quello che è stato
+Il file `.eft` non viene modificato (si legge da una copia temporanea). La destinazione è un file
+nuovo oppure un archivio vuoto creato dall'app (Impostazioni → "Nuovo archivio vuoto"); un archivio
+che contiene già dati viene rifiutato. Accanto all'archivio viene scritto `nuovo.importazione.txt` con quello che è stato
 importato, gli avvisi e il confronto dei totali con quelli salvati da Easyfatt. Con `--json tabelle.json`
 si salvano anche le tabelle lette (si possono poi usare al posto del `.eft`, senza Firebird).
 Su Windows la cartella da indicare con `--firebird` è quella che contiene `fbembed.dll`.
