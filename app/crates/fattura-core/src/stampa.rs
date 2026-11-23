@@ -111,10 +111,49 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
             s.push_str(&format!("<tr><td>Bollo</td><td class=n>{}</td></tr>", euro(t.bollo)));
         }
         if t.ritenuta != 0.0 {
-            s.push_str(&format!("<tr><td>Ritenuta d'acconto {}%</td><td class=n>-{}</td></tr><tr class=tot><td>Netto a pagare</td><td class=n>€ {}</td></tr>", qta(d.perc_ritenuta), euro(t.ritenuta), euro(t.netto_a_pagare)));
+            s.push_str(&format!(
+                "<tr><td>Ritenuta d'acconto {}%</td><td class=n>-{}</td></tr>",
+                qta(d.perc_ritenuta),
+                euro(t.ritenuta)
+            ));
+        }
+        if t.iva_non_dovuta != 0.0 {
+            let etichetta = if info.area == crate::tipi::Area::Vendite {
+                "Iva scissione pagamenti (art. 17-ter DPR 633/72)"
+            } else {
+                "Iva in reverse charge / scissione pagamenti"
+            };
+            s.push_str(&format!(
+                "<tr><td>{etichetta}</td><td class=n>-{}</td></tr>",
+                euro(t.iva_non_dovuta)
+            ));
+        }
+        if t.ritenuta != 0.0 || t.iva_non_dovuta != 0.0 {
+            s.push_str(&format!(
+                "<tr class=tot><td>Netto a pagare</td><td class=n>€ {}</td></tr>",
+                euro(t.netto_a_pagare)
+            ));
         }
         s
     };
+    let mut rif = String::new();
+    if d.tipo.is_ordine() {
+        if let Some(c) = d.data_consegna {
+            rif.push_str(&format!("<p><b>Consegna prevista:</b> {}</p>", c.format("%d/%m/%Y")));
+        }
+    }
+    for r in &d.riferimenti_fe {
+        let mut parti = vec![format!("<b>Rif. {}</b> n. {}", h(r.tipo.label()), h(&r.numero))];
+        if let Some(data) = r.data {
+            parti.push(format!("del {}", data.format("%d/%m/%Y")));
+        }
+        for (k, v) in [("CIG", &r.cig), ("CUP", &r.cup), ("Commessa", &r.commessa)] {
+            if !v.trim().is_empty() {
+                parti.push(format!("- {k} {}", h(v)));
+            }
+        }
+        rif.push_str(&format!("<p class=rif>{}</p>", parti.join(" ")));
+    }
     let bollo_nota = if d.bollo_virtuale > 0.0 && (d.bollo_addebitato || t.bollo_suggerito) {
         "<p class=small>Bollo assolto virtualmente ai sensi dell'art. 6 D.M. 17 giugno 2014</p>"
     } else {
@@ -135,14 +174,14 @@ td{{padding:4px;border-bottom:1px solid #e3e3e3;vertical-align:top}}
 .bottom{{display:flex;gap:24px;justify-content:space-between}}
 .bottom>div{{flex:1}}
 tr.tot td{{font-weight:bold;font-size:14px;border-top:2px solid #1d4f91}}
-.small{{font-size:10px;color:#555}} .dest{{margin-top:8px}}
+.small{{font-size:10px;color:#555}} .dest{{margin-top:8px}} .rif{{margin:2px 0}}
 @media print{{body{{margin:0}}}}
 </style></head><body>
 <div class=top><div class=az><b>{az_nome}</b><br>{az_ind}<br>{az_loc}<br>P.IVA {az_piva} {az_cf}<br>{az_cont}</div>
 <div class=cl><span class=small>Spett.le</span><br><b>{cl_nome}</b><br>{cl_ind}<br>{cl_loc}<br>{cl_piva}</div></div>
 {dest}
 <h1>{titolo}</h1>
-{trasporto}
+{rif}{trasporto}
 <table><tr><th>Codice</th><th>Descrizione</th><th class=n>Q.tà</th><th>U.m.</th><th class=n>Prezzo</th><th class=n>Sconti</th><th class=n>Importo</th><th class=c>Iva</th></tr>{righe}</table>
 <div class=bottom>
 <div><table><tr><th>Iva</th><th>Descrizione</th><th class=n>Imponibile</th><th class=n>Imposta</th></tr>{riep}</table>
@@ -177,6 +216,7 @@ tr.tot td{{font-weight:bold;font-size:14px;border-top:2px solid #1d4f91}}
             format!("P.IVA {}", h(&d.cliente.partita_iva))
         },
         dest = dest,
+        rif = rif,
         trasporto = trasporto,
         righe = righe,
         riep = riep,

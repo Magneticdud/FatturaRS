@@ -5,7 +5,7 @@ use chrono::Datelike;
 use egui::{Color32, RichText, Ui};
 use fattura_core::calc::{importo_riga, parse_sconti};
 use fattura_core::tipi::Area;
-use fattura_core::{Documento, RigaDoc, TipoDoc};
+use fattura_core::{Documento, RiferimentoFe, RigaDoc, StatoOrdine, TipoDoc, TipoRiferimentoFe};
 
 use crate::app::{App, Azione, Editor};
 use crate::widgets::*;
@@ -94,6 +94,8 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 d.incluso_in = None;
                 d.origine.clear();
                 d.scadenze.clear();
+                d.stato_ordine = StatoOrdine::default();
+                d.data_consegna = None;
                 for r in &mut d.righe {
                     r.gia_movimentata = false;
                 }
@@ -283,6 +285,15 @@ fn stato_doc(app: &App, d: &Documento) -> String {
             return format!("Incluso in {} {}", x.tipo.info().breve, x.numero_completo());
         }
     }
+    if d.tipo.is_ordine() {
+        let mut s = d.stato_ordine.label().to_string();
+        if let Some(c) = d.data_consegna {
+            if !d.stato_ordine.chiuso() {
+                s.push_str(&format!(" · consegna {}", data_it(c)));
+            }
+        }
+        return s;
+    }
     if d.scadenze.is_empty() {
         return String::new();
     }
@@ -414,7 +425,24 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                         r(ui, "Totale documento", tot.tot_doc, true);
                         if tot.ritenuta != 0.0 {
                             r(ui, "Ritenuta d'acconto", -tot.ritenuta, false);
+                        }
+                        if tot.iva_non_dovuta != 0.0 {
+                            r(
+                                ui,
+                                if vendita {
+                                    "Iva split payment"
+                                } else {
+                                    "Iva non dovuta (rev. charge)"
+                                },
+                                -tot.iva_non_dovuta,
+                                false,
+                            );
+                        }
+                        if tot.ritenuta != 0.0 || tot.iva_non_dovuta != 0.0 {
                             r(ui, "Netto a pagare", tot.netto_a_pagare, true);
+                        }
+                        if !vendita && (tot.iva_detraibile - tot.tot_iva).abs() > 0.005 {
+                            r(ui, "di cui Iva detraibile", tot.iva_detraibile, false);
                         }
                     });
                 ui.separator();
@@ -565,17 +593,45 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                         .color(GRIGIO),
                     );
                 }
+                if d.tipo.is_ordine() {
+                    ui.horizontal(|ui| {
+                        ui.label("Stato ordine");
+                        egui::ComboBox::from_id_salt("stato_ord")
+                            .width(140.0)
+                            .selected_text(d.stato_ordine.label())
+                            .show_ui(ui, |ui| {
+                                for s in StatoOrdine::ALL {
+                                    ui.selectable_value(&mut d.stato_ordine, s, s.label());
+                                }
+                            });
+                        ui.add_space(12.0);
+                        ui.label("Consegna prevista");
+                        data_facoltativa(ui, egui::Id::unique("consegna_ord"), &mut d.data_consegna);
+                        if d.incluso_in.is_some() {
+                            ui.label(
+                                RichText::new("già trasformato in un altro documento")
+                                    .small()
+                                    .color(GRIGIO),
+                            );
+                        }
+                    });
+                }
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                for (i, n) in [
+                let mut schede = vec![
                     "Righe",
                     if info.trasporto { "Trasporto" } else { "Destinazione" },
                     "Note e opzioni",
-                ]
-                .iter()
-                .enumerate()
-                {
+                ];
+                if vendita {
+                    schede.push(if d.riferimenti_fe.is_empty() {
+                        "Rif. fattura elettronica"
+                    } else {
+                        "Rif. fattura elettronica •"
+                    });
+                }
+                for (i, n) in schede.iter().enumerate() {
                     if ui
                         .add(egui::Button::selectable(st.tab == i as u8, RichText::new(*n).strong()))
                         .clicked()
@@ -627,6 +683,7 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                             }
                         });
                 }),
+                3 if vendita => riferimenti_ui(ui, &mut d),
                 _ => scheda(ui, |ui| {
                     egui::Grid::new("opz")
                         .num_columns(2)
@@ -748,6 +805,76 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
     } else if annulla {
         app.editor = Editor::Nessuno;
     }
+}
+
+/// Riferimenti per la fattura elettronica: ordine d'acquisto, contratto, convenzione,
+/// ricezione, fattura collegata (con CIG, CUP e commessa per la P.A.).
+fn riferimenti_ui(ui: &mut Ui, d: &mut Documento) {
+    scheda(ui, |ui| {
+        ui.horizontal(|ui| {
+            if pulsante(ui, "+ Aggiungi riferimento") {
+                d.riferimenti_fe.push(RiferimentoFe::default());
+            }
+            ui.label(
+                RichText::new(if d.tipo.is_fattura_elettronica() {
+                    "Vanno nell'XML della fattura elettronica (blocchi DatiOrdineAcquisto, DatiContratto...)."
+                } else {
+                    "Passano alla fattura quando trasformi questo documento."
+                })
+                .small()
+                .color(GRIGIO),
+            );
+        });
+        ui.add_space(4.0);
+        let mut elimina = None;
+        egui::Grid::new("rif_fe")
+            .striped(true)
+            .num_columns(7)
+            .spacing([6.0, 4.0])
+            .show(ui, |ui| {
+                for h in ["Tipo", "Numero documento", "Data", "CIG", "CUP", "Commessa/conv.", ""] {
+                    ui.label(RichText::new(h).strong().color(BLU));
+                }
+                ui.end_row();
+                for (i, r) in d.riferimenti_fe.iter_mut().enumerate() {
+                    egui::ComboBox::from_id_salt(("rif_tipo", i))
+                        .width(130.0)
+                        .selected_text(r.tipo.label())
+                        .show_ui(ui, |ui| {
+                            for t in TipoRiferimentoFe::ALL {
+                                ui.selectable_value(&mut r.tipo, t, t.label());
+                            }
+                        });
+                    let lungo = r.numero.trim().chars().count() > 20;
+                    ui.add_sized(
+                        [130.0, 22.0],
+                        egui::TextEdit::singleline(&mut r.numero)
+                            .hint_text("obbligatorio")
+                            .text_color(if lungo { ROSSO } else { Color32::BLACK }),
+                    )
+                    .on_hover_text("Massimo 20 caratteri");
+                    data_facoltativa(ui, egui::Id::unique(("rif_data", i)), &mut r.data);
+                    testo(ui, &mut r.cig, 108.0).on_hover_text("Codice identificativo gara (10 caratteri)");
+                    testo(ui, &mut r.cup, 142.0).on_hover_text("Codice unitario progetto (15 caratteri)");
+                    testo(ui, &mut r.commessa, 100.0);
+                    if ui.small_button("🗑").clicked() {
+                        elimina = Some(i);
+                    }
+                    ui.end_row();
+                }
+            });
+        if let Some(i) = elimina {
+            d.riferimenti_fe.remove(i);
+        }
+        if d.riferimenti_fe.is_empty() {
+            ui.label(
+                RichText::new(
+                    "Nessun riferimento. Per le fatture alla P.A. di solito serve l'ordine d'acquisto con il CIG.",
+                )
+                .color(GRIGIO),
+            );
+        }
+    });
 }
 
 fn iva_combo(ui: &mut Ui, id: &str, arc: &fattura_core::Archivio, v: &mut String) {

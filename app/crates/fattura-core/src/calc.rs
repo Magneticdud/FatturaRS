@@ -78,6 +78,8 @@ pub struct RiepilogoIva {
     pub rif_normativo: String,
     pub imponibile: f64,
     pub imposta: f64,
+    /// Parte detraibile dell'imposta (acquisti): imposta × (1 − % indetraibile)
+    pub imposta_detraibile: f64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -92,13 +94,17 @@ pub struct Totali {
     pub tot_netto: f64,
     /// Totale Iva
     pub tot_iva: f64,
+    /// Iva compresa nel totale ma non da pagare alla controparte (split payment, acquisti in reverse charge)
+    pub iva_non_dovuta: f64,
+    /// Iva detraibile (somma delle parti detraibili del riepilogo)
+    pub iva_detraibile: f64,
     pub bollo: f64,
     /// Totale documento (= netto + iva + bollo addebitato)
     pub tot_doc: f64,
     pub imponibile_ritenuta: f64,
     /// Ritenuta d'acconto
     pub ritenuta: f64,
-    /// Netto a pagare (totale documento - ritenuta)
+    /// Netto a pagare (totale documento − ritenuta − Iva non dovuta)
     pub netto_a_pagare: f64,
     /// Somma imponibili non soggetti a IVA (per la regola del bollo)
     pub non_soggetto: f64,
@@ -198,6 +204,8 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
             } else {
                 round2(imponibile * perc / 100.0)
             };
+            let indetr = ci.map(|c| c.perc_indetraibile).unwrap_or(0.0);
+            let imposta_detraibile = round2(imposta * (100.0 - indetr) / 100.0);
             RiepilogoIva {
                 cod_iva: g.cod.clone(),
                 descrizione: ci
@@ -209,6 +217,7 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
                 rif_normativo: ci.map(|c| c.riferimento_normativo.clone()).unwrap_or_default(),
                 imponibile,
                 imposta,
+                imposta_detraibile,
             }
         })
         .collect();
@@ -217,14 +226,16 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
 
     let tot_netto = round2(riep.iter().map(|r| r.imponibile).sum());
     let tot_iva = round2(riep.iter().map(|r| r.imposta).sum());
+    let iva_non_dovuta = round2(
+        riep.iter()
+            .filter(|r| r.classe.iva_non_dovuta())
+            .map(|r| r.imposta)
+            .sum(),
+    );
+    let iva_detraibile = round2(riep.iter().map(|r| r.imposta_detraibile).sum());
     let non_soggetto: f64 = riep
         .iter()
-        .filter(|r| {
-            matches!(
-                r.classe,
-                ClasseIva::NonImponibile | ClasseIva::Esente | ClasseIva::FuoriCampo | ClasseIva::Escluso
-            ) || az.regime_fiscale == "RF19"
-        })
+        .filter(|r| r.classe.soggetta_a_bollo() || az.regime_fiscale == "RF19")
         .map(|r| r.imponibile)
         .sum();
     let bollo_suggerito = az.proponi_bollo && doc.tipo.is_fattura_elettronica() && non_soggetto > SOGLIA_BOLLO;
@@ -242,7 +253,7 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
     } else {
         0.0
     };
-    let netto_a_pagare = round2(tot_doc - ritenuta);
+    let netto_a_pagare = round2(tot_doc - ritenuta - iva_non_dovuta);
 
     Totali {
         riepilogo: riep,
@@ -252,6 +263,8 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
         spese,
         tot_netto,
         tot_iva,
+        iva_non_dovuta,
+        iva_detraibile,
         bollo,
         tot_doc,
         imponibile_ritenuta,
@@ -311,5 +324,92 @@ mod tests {
         assert!((t.riepilogo[0].imponibile - 27.33).abs() < 1e-9);
         assert!((t.riepilogo[0].imposta - 6.01).abs() < 1e-9);
         assert!((t.tot_doc - (127.33 + 6.01 + 4.0)).abs() < 1e-9);
+        assert_eq!(t.iva_non_dovuta, 0.0);
+        assert!((t.netto_a_pagare - t.tot_doc).abs() < 1e-9);
+    }
+
+    fn riga(qta: f64, prezzo: f64, iva: &str) -> RigaDoc {
+        RigaDoc {
+            descrizione: "x".into(),
+            qta,
+            prezzo_netto: prezzo,
+            cod_iva: iva.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Split payment (caso reale): imponibile 1024,59, Iva 225,41, totale 1250,00,
+    /// scadenze sul solo imponibile.
+    #[test]
+    fn split_payment() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::I, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.righe.push(riga(1.0, 1024.59, "22sp"));
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_iva - 225.41).abs() < 1e-9);
+        assert!((t.tot_doc - 1250.0).abs() < 1e-9);
+        assert!((t.iva_non_dovuta - 225.41).abs() < 1e-9);
+        assert!((t.netto_a_pagare - 1024.59).abs() < 1e-9);
+    }
+
+    /// Split payment con ritenuta: si tolgono entrambe dal netto a pagare
+    #[test]
+    fn split_payment_e_ritenuta() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::I, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        let mut r = riga(1.0, 100.0, "22sp");
+        r.ritenuta = true;
+        d.righe.push(r);
+        d.ritenuta_attiva = true;
+        d.perc_ritenuta = 20.0;
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_doc - 122.0).abs() < 1e-9);
+        assert!((t.netto_a_pagare - 80.0).abs() < 1e-9);
+    }
+
+    /// Fattura fornitore UE in reverse charge (caso reale): 1849,56 + Iva 406,90,
+    /// totale 2256,46, da pagare al fornitore 1849,56.
+    #[test]
+    fn acquisto_reverse_charge() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::U, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.righe.push(riga(1.0, 1849.56, "22u"));
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_iva - 406.90).abs() < 1e-9);
+        assert!((t.tot_doc - 2256.46).abs() < 1e-9);
+        assert!((t.netto_a_pagare - 1849.56).abs() < 1e-9);
+        assert!((t.iva_detraibile - 406.90).abs() < 1e-9);
+    }
+
+    /// Iva detraibile al 50% / 40% / indetraibile
+    #[test]
+    fn iva_indetraibile() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::U, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.righe.push(riga(1.0, 100.05, "22d")); // Iva 22,01 → detraibile 11,01 (11,005 arrotondato)
+        d.righe.push(riga(1.0, 100.0, "22d40")); // Iva 22,00 → detraibile 8,80
+        d.righe.push(riga(1.0, 100.0, "22i")); // Iva 22,00 → detraibile 0
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_iva - 66.01).abs() < 1e-9);
+        assert!((t.iva_detraibile - 19.81).abs() < 1e-9);
+        // l'indetraibilità non cambia il totale né quanto si paga
+        assert!((t.netto_a_pagare - t.tot_doc).abs() < 1e-9);
+    }
+
+    /// Regime del margine e reverse charge in vendita non fanno scattare il bollo
+    #[test]
+    fn bollo_solo_su_non_soggetti() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::I, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.righe.push(riga(1.0, 500.0, "RM"));
+        d.righe.push(riga(1.0, 500.0, "R17a"));
+        assert!(!calcola_totali(&d, &iva, &az).bollo_suggerito);
+        d.righe.push(riga(1.0, 100.0, "N8a"));
+        assert!(calcola_totali(&d, &iva, &az).bollo_suggerito);
     }
 }

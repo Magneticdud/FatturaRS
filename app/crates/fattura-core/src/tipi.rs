@@ -360,4 +360,9 @@ impl TipoDoc {
     pub fn is_fattura_elettronica(self) -> bool {
         self.info().tipo_sdi.is_some()
     }
+
+    /// Ordini cliente e fornitore: hanno stato e data di consegna prevista
+    pub fn is_ordine(self) -> bool {
+        matches!(self, C | E)
+    }
 }

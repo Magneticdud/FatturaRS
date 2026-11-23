@@ -63,7 +63,13 @@ Anche l'importo d'acquisto di riga (prezzo d'acquisto × quantità) è arrotonda
 - Cassa previdenziale: importo = imponibile × percentuale cassa; prende il codice Iva
   del primo gruppo ordinato per aliquota decrescente, poi |imponibile| decrescente, poi codice.
 - Ritenuta: base = somma delle righe soggette a ritenuta.
-  Ritenuta = base × % ritenuta. Netto a pagare = totale documento − ritenuta.
+  Ritenuta = base × % ritenuta.
+- Iva non dovuta = somma delle imposte dei codici split payment e acquisti in reverse charge:
+  resta nel totale documento ma non si paga alla controparte (verificato su archivio Easyfatt reale:
+  `TotIvaNonDovuta`, scadenze sul solo imponibile).
+- Netto a pagare = totale documento − ritenuta − Iva non dovuta. Le scadenze si calcolano sul netto a pagare.
+- Iva detraibile per codice = round2(imposta × (100 − % indetraibile) / 100); totale = somma per codice.
+  Non cambia totale né netto a pagare. Arrotondamento per codice Iva: **stimato**.
 - Percentuale ritenuta predefinita 20% e base al 100%: **stimate**.
 
 ## Bollo virtuale
@@ -71,7 +77,8 @@ Anche l'importo d'acquisto di riga (prezzo d'acquisto × quantità) è arrotonda
 - Messaggi: "Nelle fatture da più di € 77,47 verrà automaticamente proposta l'applicazione del bollo virtuale" e
   "Bollo assolto virtualmente ai sensi dell'art. 6 D.M. 17 giugno 2014". Soglia 77,47 €.
 - Importo 2,00 €: **stimato** (valore di legge). Proposto quando gli importi non
-  soggetti a Iva (non imponibili, esenti, fuori campo, esclusi, o regime forfettario RF19) superano la soglia.
+  soggetti a Iva (N1 esclusi, N2 fuori campo, N3 non imponibili, N4 esenti, o regime forfettario RF19)
+  superano la soglia. Regime del margine (N5) e reverse charge in vendita (N6) non contano.
 
 ## Pagamenti e scadenze
 
@@ -84,7 +91,27 @@ Anche l'importo d'acquisto di riga (prezzo d'acquisto × quantità) è arrotonda
 
 ## Codici Iva
 
-Aliquote 22/10/5/4 e nature N1..N6 della fattura elettronica.
+Elenco predefinito uguale a quello di Easyfatt (stessi codici, per l'importazione): imponibili 22/10/5/4
+(anche 22d detraibile al 50%, 22d40 al 40%, 22i indetraibile), acquisti in reverse charge (22r, 22r74,
+22u/22x, 10u/10x, 4u/4x), split payment (22sp, 10sp, 5sp, 4sp), N1 (X15), N2.1/N2.2 (NS7u, NS7x, FC, FC13,
+NS26, NS74, RF), N3.1–N3.5 (N8a, N8b, N41, N71, N9, N8c), N4 (E10, E124, OMG), N5 (N5, RM),
+N6.1–N6.7 (R74, R17a, R17s, R17b, R17c, R17t).
+
+Ogni codice ha classe, natura FE, % indetraibile, riferimento normativo e note.
+Fattura elettronica: `EsigibilitaIVA` = S per i codici split payment, I per gli altri imponibili.
+
+## Riferimenti fattura elettronica
+
+Ogni documento di vendita può avere riferimenti (ordine d'acquisto, contratto, convenzione, ricezione,
+fattura collegata) con numero (obbligatorio, max 20 caratteri), data, CIG, CUP, commessa/convenzione.
+Nell'XML vanno dopo `DatiGeneraliDocumento`, nell'ordine dello schema (2.1.2–2.1.6).
+Quando un documento viene incluso in un altro, i riferimenti passano al nuovo documento (senza doppioni).
+
+## Ordini
+
+Ordini clienti (C) e fornitori (E) hanno stato (da confermare, confermato, evaso in parte, evaso,
+chiuso a mano, annullato) e data di consegna prevista. Inclusi in un altro documento diventano "evaso";
+se quel documento viene eliminato tornano "confermato".
 
 ## Numerazione
 
@@ -95,4 +122,6 @@ Fatture, accompagnatorie, parcelle, note d'accredito/addebito e autofatture cond
 
 Giacenza = caricato − scaricato; disponibile = giacenza − impegnato + in arrivo. Un documento incluso
 in un altro (es. DDT → fattura differita) mantiene il proprio movimento: le righe ricevute non movimentano
-di nuovo. Ordini/pro-forma evasi non impegnano più.
+di nuovo. Ordini/pro-forma evasi non impegnano più; nemmeno gli ordini evasi,
+chiusi a mano o annullati. Un ordine evaso in parte impegna ancora tutte le quantità: **stimato**
+(le quantità evase riga per riga non sono gestite).

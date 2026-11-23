@@ -319,6 +319,10 @@ impl Archivio {
         self.modifiche.documenti.insert(id);
         for d in &mut self.documenti {
             if d.incluso_in == Some(id) || d.origine.contains(&id) {
+                if d.incluso_in == Some(id) && d.stato_ordine == StatoOrdine::Evaso {
+                    // l'ordine torna da evadere
+                    d.stato_ordine = StatoOrdine::Confermato;
+                }
                 d.incluso_in = d.incluso_in.filter(|x| *x != id);
                 d.origine.retain(|o| *o != id);
                 self.modifiche.documenti.insert(d.id);
@@ -432,6 +436,11 @@ impl Archivio {
                 r.gia_movimentata = r.gia_movimentata || movimentato;
                 d.righe.push(r);
             }
+            for rif in &s.riferimenti_fe {
+                if !d.riferimenti_fe.contains(rif) {
+                    d.riferimenti_fe.push(rif.clone());
+                }
+            }
             d.origine.push(s.id);
         }
         self.ricalcola_scadenze(&mut d);
@@ -439,6 +448,9 @@ impl Archivio {
         for id in ids {
             if let Some(s) = self.documenti.iter_mut().find(|x| x.id == *id) {
                 s.incluso_in = Some(new_id);
+                if s.tipo.is_ordine() {
+                    s.stato_ordine = StatoOrdine::Evaso;
+                }
                 self.modifiche.documenti.insert(*id);
             }
         }
@@ -451,8 +463,8 @@ impl Archivio {
         let mut m: BTreeMap<Id, Giacenza> = BTreeMap::new();
         for d in &self.documenti {
             let info = d.tipo.info();
-            // Gli impegni/ordini già evasi non impegnano più
-            let evaso = d.incluso_in.is_some();
+            // Gli impegni/ordini già evasi (o chiusi, annullati) non impegnano più
+            let evaso = d.incluso_in.is_some() || (d.tipo.is_ordine() && d.stato_ordine.chiuso());
             for r in &d.righe {
                 let Some(id) = r.id_articolo else { continue };
                 if r.gia_movimentata {
@@ -673,5 +685,79 @@ mod tests {
         let html = crate::stampa::documento_html(&a, &d);
         assert!(html.contains("Totale documento"));
         assert!(a.includi_in(&[ddt], TipoDoc::I, oggi).is_err());
+    }
+
+    #[test]
+    fn ordine_stato_e_riferimenti_fe() {
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+        let mut a = crate::esempio::archivio_esempio(oggi);
+        let mut ord = a.documenti.iter().find(|d| d.tipo == TipoDoc::C).unwrap().clone();
+        let art = ord.righe[0].id_articolo.unwrap();
+        let qta = ord.righe[0].qta;
+        let impegnata = |a: &Archivio| a.giacenze().get(&art).unwrap().impegnata;
+        assert_eq!(impegnata(&a), qta);
+
+        // annullato: non impegna più; confermato: torna a impegnare
+        ord.stato_ordine = StatoOrdine::Annullato;
+        a.salva_documento(ord.clone());
+        assert_eq!(impegnata(&a), 0.0);
+        ord.stato_ordine = StatoOrdine::Confermato;
+        ord.riferimenti_fe.push(RiferimentoFe {
+            tipo: TipoRiferimentoFe::OrdineAcquisto,
+            numero: "ODA-77".into(),
+            data: Some(NaiveDate::from_ymd_opt(2026, 11, 2).unwrap()),
+            cig: "Z1234567AB".into(),
+            cup: "J11B22000000001".into(),
+            commessa: String::new(),
+        });
+        a.salva_documento(ord.clone());
+        assert_eq!(impegnata(&a), qta);
+
+        // trasformato in fattura: evaso, riferimenti copiati
+        let f = a.includi_in(&[ord.id], TipoDoc::I, oggi).unwrap();
+        assert_eq!(a.documento(ord.id).unwrap().stato_ordine, StatoOrdine::Evaso);
+        assert_eq!(impegnata(&a), 0.0);
+        let fatt = a.documento(f).unwrap().clone();
+        assert_eq!(fatt.riferimenti_fe, ord.riferimenti_fe);
+        let xml = crate::fatturapa::genera_xml(&a, &fatt, 1);
+        let i_doc = xml.find("</DatiGeneraliDocumento>").unwrap();
+        let i_oda = xml.find("<DatiOrdineAcquisto>").unwrap();
+        assert!(i_oda > i_doc);
+        assert!(xml.contains("<IdDocumento>ODA-77</IdDocumento>"));
+        assert!(xml.contains("<Data>2026-11-02</Data>"));
+        // ordine dello schema: Data, CUP, CIG
+        let blocco = &xml[i_oda..xml.find("</DatiOrdineAcquisto>").unwrap()];
+        assert!(blocco.find("CodiceCUP").unwrap() < blocco.find("CodiceCIG").unwrap());
+        assert!(!xml.contains("CodiceCommessaConvenzione"));
+
+        // eliminata la fattura, l'ordine torna da evadere
+        a.elimina_documento(f);
+        assert_eq!(a.documento(ord.id).unwrap().stato_ordine, StatoOrdine::Confermato);
+        assert_eq!(impegnata(&a), qta);
+    }
+
+    #[test]
+    fn riferimento_fe_senza_numero_bloccato() {
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+        let a = crate::esempio::archivio_esempio(oggi);
+        let mut f = a.documenti.iter().find(|d| d.tipo == TipoDoc::I).unwrap().clone();
+        assert!(crate::fatturapa::verifica(&a, &f).is_empty());
+        f.riferimenti_fe.push(RiferimentoFe::default());
+        assert_eq!(crate::fatturapa::verifica(&a, &f).len(), 1);
+    }
+
+    #[test]
+    fn esigibilita_split_payment() {
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+        let a = crate::esempio::archivio_esempio(oggi);
+        let mut f = a.documenti.iter().find(|d| d.tipo == TipoDoc::I).unwrap().clone();
+        let xml = crate::fatturapa::genera_xml(&a, &f, 1);
+        assert!(xml.contains("<EsigibilitaIVA>I</EsigibilitaIVA>"));
+        for r in &mut f.righe {
+            r.cod_iva = "22sp".into();
+        }
+        let xml = crate::fatturapa::genera_xml(&a, &f, 1);
+        assert!(xml.contains("<EsigibilitaIVA>S</EsigibilitaIVA>"));
+        assert!(!xml.contains("<EsigibilitaIVA>I</EsigibilitaIVA>"));
     }
 }

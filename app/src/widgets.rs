@@ -112,6 +112,37 @@ pub fn data(ui: &mut Ui, id: egui::Id, d: &mut chrono::NaiveDate) -> egui::Respo
     r
 }
 
+/// Campo data facoltativa gg/mm/aaaa: vuoto = nessuna data
+pub fn data_facoltativa(ui: &mut Ui, id: egui::Id, d: &mut Option<chrono::NaiveDate>) -> egui::Response {
+    let mut buf = ui
+        .data_mut(|m| m.get_temp::<String>(id))
+        .unwrap_or_else(|| d.map(data_it).unwrap_or_default());
+    let valida = buf.trim().is_empty() || chrono::NaiveDate::parse_from_str(buf.trim(), "%d/%m/%Y").is_ok();
+    let r = ui
+        .add_sized(
+            [96.0, 22.0],
+            egui::TextEdit::singleline(&mut buf)
+                .desired_width(92.0)
+                .hint_text("gg/mm/aaaa")
+                .text_color(if valida { Color32::BLACK } else { ROSSO })
+                .id(id),
+        )
+        .on_hover_text("Lascia vuoto se non c'è");
+    if r.changed() {
+        if buf.trim().is_empty() {
+            *d = None;
+        } else if let Ok(nd) = chrono::NaiveDate::parse_from_str(buf.trim(), "%d/%m/%Y") {
+            *d = Some(nd);
+        }
+    }
+    if r.has_focus() {
+        ui.data_mut(|m| m.insert_temp(id, buf));
+    } else {
+        ui.data_mut(|m| m.remove::<String>(id));
+    }
+    r
+}
+
 /// Riquadro "scheda" bianco con bordo
 pub fn scheda<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()

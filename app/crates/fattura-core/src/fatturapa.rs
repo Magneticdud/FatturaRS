@@ -3,7 +3,7 @@
 use crate::archivio::Archivio;
 use crate::calc::{importo_riga, prezzo_scontato, round2};
 use crate::defaults::modalita_sdi;
-use crate::model::{ClasseIva, Documento};
+use crate::model::{ClasseIva, Documento, TipoRiferimentoFe};
 
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -92,6 +92,16 @@ pub fn verifica(arc: &Archivio, d: &Documento) -> Vec<String> {
     for r in &d.righe {
         if crate::calc::parse_sconti(&r.sconti).is_err() {
             e.push(format!("Sconto non valido nella riga \"{}\"", r.descrizione));
+        }
+    }
+    for rif in &d.riferimenti_fe {
+        if rif.numero.trim().is_empty() {
+            e.push(format!("Riferimento \"{}\" senza numero documento", rif.tipo.label()));
+        } else if rif.numero.trim().chars().count() > 20 {
+            e.push(format!(
+                "Riferimento \"{}\": il numero documento supera i 20 caratteri",
+                rif.tipo.label()
+            ));
         }
     }
     e
@@ -260,6 +270,20 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
     let causale: String = d.note.chars().take(200).collect();
     tag(&mut x, 4, "Causale", &causale);
     close(&mut x, 3, "DatiGeneraliDocumento");
+    // 2.1.2 - 2.1.6: riferimenti, nell'ordine richiesto dallo schema
+    for tipo in TipoRiferimentoFe::ALL {
+        for rif in d.riferimenti_fe.iter().filter(|r| r.tipo == tipo) {
+            open(&mut x, 3, tipo.tag_xml());
+            tag(&mut x, 4, "IdDocumento", &rif.numero);
+            if let Some(data) = rif.data {
+                tag(&mut x, 4, "Data", &data.format("%Y-%m-%d").to_string());
+            }
+            tag(&mut x, 4, "CodiceCommessaConvenzione", &rif.commessa);
+            tag(&mut x, 4, "CodiceCUP", &rif.cup);
+            tag(&mut x, 4, "CodiceCIG", &rif.cig);
+            close(&mut x, 3, tipo.tag_xml());
+        }
+    }
     close(&mut x, 2, "DatiGenerali");
 
     open(&mut x, 2, "DatiBeniServizi");
@@ -340,7 +364,13 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         tag(&mut x, 4, "ImponibileImporto", &n2(r.imponibile));
         tag(&mut x, 4, "Imposta", &n2(r.imposta));
         if r.perc > 0.0 {
-            tag(&mut x, 4, "EsigibilitaIVA", if pa { "S" } else { "I" });
+            // S = scissione dei pagamenti (codici Iva split payment), I = immediata
+            tag(
+                &mut x,
+                4,
+                "EsigibilitaIVA",
+                if r.classe == ClasseIva::SplitPayment { "S" } else { "I" },
+            );
         }
         if r.perc == 0.0 || r.classe == ClasseIva::RevCharge {
             tag(

@@ -740,22 +740,22 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                     app.arc.codici_iva.push(CodiceIva {
                         codice: format!("C{}", app.arc.codici_iva.len() + 1),
                         descrizione: "Nuovo".into(),
-                        perc: 0.0,
                         classe: ClasseIva::Imponibile,
-                        natura: String::new(),
-                        riferimento_normativo: String::new(),
+                        ..Default::default()
                     });
                     cambiato = true;
                 }
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                    egui::Grid::new("iva_g").striped(true).num_columns(7).show(ui, |ui| {
+                    egui::Grid::new("iva_g").striped(true).num_columns(9).show(ui, |ui| {
                         for h in [
                             "Codice",
                             "Descrizione",
                             "%",
                             "Tipo",
                             "Natura (FE)",
+                            "% indetr.",
                             "Riferimento normativo",
+                            "Note",
                             "",
                         ] {
                             ui.label(RichText::new(h).strong().color(BLU));
@@ -766,6 +766,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                             cambiato |= testo(ui, &mut c.descrizione, 220.0).changed();
                             cambiato |= percentuale(ui, &mut c.perc).changed();
                             egui::ComboBox::from_id_salt(("cl", i))
+                                .width(210.0)
                                 .selected_text(c.classe.label())
                                 .show_ui(ui, |ui| {
                                     for k in ClasseIva::ALL {
@@ -773,7 +774,11 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                                     }
                                 });
                             cambiato |= testo(ui, &mut c.natura, 50.0).changed();
+                            cambiato |= percentuale(ui, &mut c.perc_indetraibile)
+                                .on_hover_text("Parte dell'Iva sugli acquisti che non si può detrarre (100 = tutta)")
+                                .changed();
                             cambiato |= testo(ui, &mut c.riferimento_normativo, 260.0).changed();
+                            cambiato |= testo(ui, &mut c.note, 180.0).changed();
                             if ui.small_button("🗑").clicked() {
                                 elimina = Some(i);
                             }

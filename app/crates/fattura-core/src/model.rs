@@ -174,7 +174,7 @@ pub struct Articolo {
 }
 
 /// Codice Iva
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CodiceIva {
     pub codice: String,
     pub descrizione: String,
@@ -183,15 +183,33 @@ pub struct CodiceIva {
     /// Natura per la fattura elettronica (N1..N7) se non imponibile
     pub natura: String,
     pub riferimento_normativo: String,
+    /// Percentuale di Iva indetraibile (acquisti): 0 = tutta detraibile, 100 = indetraibile
+    #[serde(default)]
+    pub perc_indetraibile: f64,
+    #[serde(default)]
+    pub note: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Natura del codice Iva (raggruppamento come nell'elenco aliquote).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ClasseIva {
+    #[default]
     Imponibile,
-    NonImponibile,
-    Esente,
-    FuoriCampo,
+    /// Acquisti in reverse charge (integrazione/autofattura): l'Iva non si paga al fornitore
+    AcqRevCharge,
+    /// Scissione dei pagamenti: l'Iva la versa il cliente (P.A.)
+    SplitPayment,
+    /// N1
     Escluso,
+    /// N2
+    FuoriCampo,
+    /// N3
+    NonImponibile,
+    /// N4
+    Esente,
+    /// N5 regime del margine / Iva non esposta
+    RegimeMargine,
+    /// N6 vendite in reverse charge
     RevCharge,
 }
 
@@ -199,21 +217,39 @@ impl ClasseIva {
     pub fn label(self) -> &'static str {
         match self {
             Self::Imponibile => "Imponibile",
-            Self::NonImponibile => "Non imponibile",
-            Self::Esente => "Esente",
-            Self::FuoriCampo => "Fuori campo",
-            Self::Escluso => "Escluso",
-            Self::RevCharge => "Reverse charge",
+            Self::AcqRevCharge => "Acq. reverse charge",
+            Self::SplitPayment => "Split payment",
+            Self::Escluso => "N1: Escluso art. 15",
+            Self::FuoriCampo => "N2: Non soggetto / Fuori campo",
+            Self::NonImponibile => "N3: Non imponibile",
+            Self::Esente => "N4: Esente",
+            Self::RegimeMargine => "N5: Regime del margine",
+            Self::RevCharge => "N6: Vend. reverse charge",
         }
     }
-    pub const ALL: [ClasseIva; 6] = [
+    pub const ALL: [ClasseIva; 9] = [
         Self::Imponibile,
+        Self::AcqRevCharge,
+        Self::SplitPayment,
+        Self::Escluso,
+        Self::FuoriCampo,
         Self::NonImponibile,
         Self::Esente,
-        Self::FuoriCampo,
-        Self::Escluso,
+        Self::RegimeMargine,
         Self::RevCharge,
     ];
+    /// L'Iva è nel totale documento ma non va pagata alla controparte
+    /// (split payment e acquisti in reverse charge).
+    pub fn iva_non_dovuta(self) -> bool {
+        matches!(self, Self::SplitPayment | Self::AcqRevCharge)
+    }
+    /// Importi senza Iva che contano per la soglia del bollo
+    pub fn soggetta_a_bollo(self) -> bool {
+        matches!(
+            self,
+            Self::NonImponibile | Self::Esente | Self::FuoriCampo | Self::Escluso
+        )
+    }
 }
 
 /// Pagamento: fino a 8 rate (giorni, percentuale, fine mese)
@@ -302,6 +338,105 @@ pub struct Documento {
     /// Ordini: stato evasione; documenti inclusi in un altro
     pub incluso_in: Option<Id>,
     pub origine: Vec<Id>,
+    /// Ordini clienti/fornitori: stato e data di consegna prevista
+    #[serde(default)]
+    pub stato_ordine: StatoOrdine,
+    #[serde(default)]
+    pub data_consegna: Option<NaiveDate>,
+    /// Riferimenti per la fattura elettronica (ordine d'acquisto, contratto, CIG/CUP...)
+    #[serde(default)]
+    pub riferimenti_fe: Vec<RiferimentoFe>,
+}
+
+/// Stato di un ordine
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum StatoOrdine {
+    DaConfermare,
+    #[default]
+    Confermato,
+    EvasoInParte,
+    Evaso,
+    /// Chiuso a mano senza evadere tutto
+    ChiusoAMano,
+    Annullato,
+}
+
+impl StatoOrdine {
+    pub const ALL: [StatoOrdine; 6] = [
+        Self::DaConfermare,
+        Self::Confermato,
+        Self::EvasoInParte,
+        Self::Evaso,
+        Self::ChiusoAMano,
+        Self::Annullato,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::DaConfermare => "Da confermare",
+            Self::Confermato => "Confermato",
+            Self::EvasoInParte => "Evaso in parte",
+            Self::Evaso => "Evaso",
+            Self::ChiusoAMano => "Chiuso a mano",
+            Self::Annullato => "Annullato",
+        }
+    }
+    /// L'ordine non impegna più la merce
+    pub fn chiuso(self) -> bool {
+        matches!(self, Self::Evaso | Self::ChiusoAMano | Self::Annullato)
+    }
+}
+
+/// Tipo di documento a cui fa riferimento la fattura elettronica
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum TipoRiferimentoFe {
+    #[default]
+    OrdineAcquisto,
+    Contratto,
+    Convenzione,
+    Ricezione,
+    FattureCollegate,
+}
+
+impl TipoRiferimentoFe {
+    pub const ALL: [TipoRiferimentoFe; 5] = [
+        Self::OrdineAcquisto,
+        Self::Contratto,
+        Self::Convenzione,
+        Self::Ricezione,
+        Self::FattureCollegate,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OrdineAcquisto => "Ordine d'acquisto",
+            Self::Contratto => "Contratto",
+            Self::Convenzione => "Convenzione",
+            Self::Ricezione => "Ricezione",
+            Self::FattureCollegate => "Fattura collegata",
+        }
+    }
+    /// Blocco XML della FatturaPA (2.1.2 .. 2.1.6)
+    pub fn tag_xml(self) -> &'static str {
+        match self {
+            Self::OrdineAcquisto => "DatiOrdineAcquisto",
+            Self::Contratto => "DatiContratto",
+            Self::Convenzione => "DatiConvenzione",
+            Self::Ricezione => "DatiRicezione",
+            Self::FattureCollegate => "DatiFattureCollegate",
+        }
+    }
+}
+
+/// Riferimento a un documento esterno (ordine d'acquisto della P.A., contratto...)
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RiferimentoFe {
+    pub tipo: TipoRiferimentoFe,
+    /// Numero del documento (IdDocumento, max 20 caratteri)
+    pub numero: String,
+    pub data: Option<NaiveDate>,
+    pub cig: String,
+    pub cup: String,
+    /// Codice commessa o convenzione
+    pub commessa: String,
 }
 
 impl Documento {
@@ -337,6 +472,9 @@ impl Documento {
             tipo_doc_sdi: String::new(),
             incluso_in: None,
             origine: Vec::new(),
+            stato_ordine: StatoOrdine::default(),
+            data_consegna: None,
+            riferimenti_fe: Vec::new(),
         }
     }
 
