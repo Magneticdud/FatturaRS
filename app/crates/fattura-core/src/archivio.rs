@@ -297,6 +297,17 @@ impl Archivio {
     }
 
     fn salva_documento_int(&mut self, mut d: Documento) -> Id {
+        // il riepilogo fissato (documenti importati) decade se cambiano righe o importi
+        if !d.riepilogo_fissato.is_empty() {
+            let valido = self
+                .documenti
+                .iter()
+                .find(|x| x.id == d.id && d.id != 0)
+                .is_some_and(|prima| d.stessa_base_di_calcolo(prima));
+            if !valido {
+                d.riepilogo_fissato.clear();
+            }
+        }
         if d.numero == 0 {
             d.numero = self.prossimo_numero(d.tipo, d.data.year(), &d.sezionale, d.id);
         }
@@ -343,6 +354,7 @@ impl Archivio {
         d.cassa_prev_attiva = self.azienda.usa_cassa_prev && tipo.info().area == Area::Vendite;
         d.perc_cassa_prev = self.azienda.perc_cassa_prev_default;
         d.bollo_virtuale = self.azienda.importo_bollo;
+        d.prezzi_ivati = self.azienda.prezzi_ivati_vendite && tipo.info().area == Area::Vendite;
         if tipo.info().trasporto {
             d.causale_trasporto = "Vendita".into();
             d.aspetto_beni = "A vista".into();
@@ -364,31 +376,71 @@ impl Archivio {
 
     /// Riga da articolo (prezzo dal listino 1, sconti predefiniti del cliente)
     pub fn riga_da_articolo(&self, art: &Articolo, cliente: Option<&Anagrafica>, acquisto: bool) -> RigaDoc {
+        let cod_iva = cliente
+            .filter(|c| !c.cod_iva_default.is_empty())
+            .map(|c| c.cod_iva_default.clone())
+            .unwrap_or_else(|| {
+                if art.cod_iva.is_empty() {
+                    self.cod_iva_default.clone()
+                } else {
+                    art.cod_iva.clone()
+                }
+            });
+        let prezzo_netto = if acquisto && art.costo > 0.0 {
+            art.costo
+        } else {
+            art.prezzo_netto[0]
+        };
         RigaDoc {
             id_articolo: Some(art.id),
             codice: art.codice.clone(),
             descrizione: art.descrizione.clone(),
             qta: 1.0,
             udm: art.udm.clone(),
-            prezzo_netto: if acquisto && art.costo > 0.0 {
-                art.costo
-            } else {
-                art.prezzo_netto[0]
-            },
+            prezzo_netto,
+            prezzo_ivato: crate::calc::ivato_da_netto(prezzo_netto, self.perc_iva(&cod_iva)),
             sconti: cliente.map(|c| c.sconti_default.clone()).unwrap_or_default(),
-            cod_iva: cliente
-                .filter(|c| !c.cod_iva_default.is_empty())
-                .map(|c| c.cod_iva_default.clone())
-                .unwrap_or_else(|| {
-                    if art.cod_iva.is_empty() {
-                        self.cod_iva_default.clone()
-                    } else {
-                        art.cod_iva.clone()
-                    }
-                }),
+            cod_iva,
             ritenuta: self.azienda.usa_ritenuta,
             gia_movimentata: false,
             iva_forzata: None,
+        }
+    }
+
+    /// Aliquota di un codice Iva (0 se non esiste)
+    pub fn perc_iva(&self, cod: &str) -> f64 {
+        crate::calc::trova_iva(&self.codici_iva, cod)
+            .map(|c| c.perc)
+            .unwrap_or(0.0)
+    }
+
+    /// Passa il documento a prezzi Iva inclusa (o netti): il prezzo che non si usa
+    /// viene ricalcolato da quello in uso, così i due restano allineati.
+    pub fn imposta_prezzi_ivati(&self, d: &mut Documento, ivati: bool) {
+        if d.prezzi_ivati == ivati {
+            return;
+        }
+        for r in &mut d.righe {
+            let p = self.perc_iva(&r.cod_iva);
+            if ivati {
+                r.prezzo_ivato = crate::calc::ivato_da_netto(r.prezzo_netto, p);
+            } else {
+                r.prezzo_netto = crate::calc::netto_da_ivato(r.prezzo_ivato, p);
+            }
+        }
+        d.prezzi_ivati = ivati;
+        d.riepilogo_fissato.clear();
+    }
+
+    /// Dopo una modifica alle righe: riallinea il prezzo non in uso a quello in uso
+    pub fn allinea_prezzi(&self, d: &mut Documento) {
+        for r in &mut d.righe {
+            let p = self.perc_iva(&r.cod_iva);
+            if d.prezzi_ivati {
+                r.prezzo_netto = crate::calc::netto_da_ivato(r.prezzo_ivato, p);
+            } else {
+                r.prezzo_ivato = crate::calc::ivato_da_netto(r.prezzo_netto, p);
+            }
         }
     }
 
@@ -423,6 +475,8 @@ impl Archivio {
         d.perc_ritenuta = first.perc_ritenuta;
         d.cassa_prev_attiva = first.cassa_prev_attiva;
         d.perc_cassa_prev = first.perc_cassa_prev;
+        // stessi prezzi (netti o Iva inclusa) del primo documento incluso
+        d.prezzi_ivati = first.prezzi_ivati;
         for s in &srcs {
             let movimentato = matches!(s.tipo.info().magazzino, Magazzino::Scarico | Magazzino::Carico);
             if srcs.len() > 1 || s.tipo == TipoDoc::D {
@@ -734,6 +788,46 @@ mod tests {
         a.elimina_documento(f);
         assert_eq!(a.documento(ord.id).unwrap().stato_ordine, StatoOrdine::Confermato);
         assert_eq!(impegnata(&a), qta);
+    }
+
+    #[test]
+    fn riepilogo_fissato_decade_se_cambiano_le_righe() {
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+        let mut a = crate::esempio::archivio_esempio(oggi);
+        let mut f = a.documenti.iter().find(|d| d.tipo == TipoDoc::I).unwrap().clone();
+        let t = a.totali(&f);
+        f.riepilogo_fissato = vec![IvaFissata {
+            cod_iva: t.riepilogo[0].cod_iva.clone(),
+            imponibile: t.riepilogo[0].imponibile,
+            imposta: t.riepilogo[0].imposta + 0.01,
+        }];
+        a.salva_documento(f.clone());
+        // salvato senza cambiare righe: resta
+        f.note = "nota".into();
+        f.righe[0].prezzo_ivato += 1.0; // prezzo non in uso: non conta
+        a.salva_documento(f.clone());
+        assert_eq!(a.documento(f.id).unwrap().riepilogo_fissato.len(), 1);
+        // cambia una quantità: decade
+        f.righe[0].qta += 1.0;
+        a.salva_documento(f.clone());
+        assert!(a.documento(f.id).unwrap().riepilogo_fissato.is_empty());
+    }
+
+    #[test]
+    fn prezzi_ivati_seguono_il_documento_incluso() {
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+        let mut a = crate::esempio::archivio_esempio(oggi);
+        let mut ddt = a.documenti.iter().find(|d| d.tipo == TipoDoc::D).unwrap().clone();
+        let prima = a.totali(&ddt).tot_doc;
+        a.imposta_prezzi_ivati(&mut ddt, true);
+        assert!(ddt.prezzi_ivati);
+        // il prezzo ivato è ricavato dal netto (4 decimali): stesso totale salvo arrotondamenti
+        assert!((a.totali(&ddt).tot_doc - prima).abs() < 0.05);
+        a.salva_documento(ddt.clone());
+        let f = a.includi_in(&[ddt.id], TipoDoc::I, oggi).unwrap();
+        let f = a.documento(f).unwrap();
+        assert!(f.prezzi_ivati);
+        assert!((a.totali(f).tot_doc - a.totali(&ddt).tot_doc).abs() < 1e-9);
     }
 
     #[test]

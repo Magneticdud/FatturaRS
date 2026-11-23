@@ -1,7 +1,7 @@
 //! Fattura elettronica (formato FatturaPA 1.2.x, FPR12 per privati / FPA12 per la PA).
 
 use crate::archivio::Archivio;
-use crate::calc::{importo_riga, prezzo_scontato, round2};
+use crate::calc::{importo_netto_riga, prezzo_netto_unitario, round2};
 use crate::defaults::modalita_sdi;
 use crate::model::{ClasseIva, Documento, TipoRiferimentoFe};
 
@@ -313,17 +313,23 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         } else {
             tag(&mut x, 4, "Quantita", &n8(r.qta));
             tag(&mut x, 4, "UnitaMisura", &r.udm);
-            tag(&mut x, 4, "PrezzoUnitario", &n8(r.prezzo_netto));
+            // con i prezzi ivati il prezzo unitario è lo scorporo del prezzo ivato
+            let prezzo = prezzo_netto_unitario(r, d, &arc.codici_iva);
+            tag(&mut x, 4, "PrezzoUnitario", &n8(prezzo));
             let f = crate::calc::fattore_sconto(&r.sconti);
-            if f != 1.0 && r.prezzo_netto != 0.0 {
+            if f != 1.0 && prezzo != 0.0 {
                 // un solo sconto equivalente (in FE massimo 2 decimali sulla percentuale)
-                let unit = prezzo_scontato(r);
                 open(&mut x, 4, "ScontoMaggiorazione");
                 tag(&mut x, 5, "Tipo", "SC");
-                tag(&mut x, 5, "Importo", &n8(r.prezzo_netto - unit));
+                tag(&mut x, 5, "Importo", &n8(prezzo - prezzo * f));
                 close(&mut x, 4, "ScontoMaggiorazione");
             }
-            tag(&mut x, 4, "PrezzoTotale", &n2(importo_riga(r)));
+            tag(
+                &mut x,
+                4,
+                "PrezzoTotale",
+                &n2(importo_netto_riga(r, d, &arc.codici_iva)),
+            );
             tag(&mut x, 4, "AliquotaIVA", &n2(ci.map(|c| c.perc).unwrap_or(0.0)));
             if r.ritenuta && d.ritenuta_attiva {
                 tag(&mut x, 4, "Ritenuta", "SI");
@@ -341,7 +347,7 @@ pub fn genera_xml(arc: &Archivio, d: &Documento, progressivo: u32) -> String {
         let ci = arc.codici_iva.iter().find(|c| c.codice == d.spese_cod_iva);
         open(&mut x, 3, "DettaglioLinee");
         tag(&mut x, 4, "NumeroLinea", &n.to_string());
-        tag(&mut x, 4, "Descrizione", "Spese");
+        tag(&mut x, 4, "Descrizione", d.descrizione_spese());
         tag(&mut x, 4, "PrezzoUnitario", &n8(tot.spese));
         tag(&mut x, 4, "PrezzoTotale", &n2(tot.spese));
         tag(&mut x, 4, "AliquotaIVA", &n2(ci.map(|c| c.perc).unwrap_or(0.0)));

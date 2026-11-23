@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+use crate::model::IvaFissata;
 use crate::model::{Azienda, ClasseIva, CodiceIva, Documento, RigaDoc};
 
 /// Arrotondamento a 2 decimali, metà lontano da zero (valuta).
@@ -67,6 +69,49 @@ pub fn prezzo_scontato(r: &RigaDoc) -> f64 {
     r.prezzo_netto * fattore_sconto(&r.sconti)
 }
 
+/// Importo Iva inclusa di riga (documenti con prezzi ivati) =
+/// quantità × prezzo ivato × fattore sconti, arrotondato al centesimo.
+pub fn importo_ivato_riga(r: &RigaDoc) -> f64 {
+    round2(r.qta * r.prezzo_ivato * fattore_sconto(&r.sconti))
+}
+
+/// Scorporo: imponibile contenuto in un importo Iva inclusa, arrotondato al centesimo.
+pub fn scorporo(ivato: f64, perc: f64) -> f64 {
+    round2(ivato * 100.0 / (100.0 + perc))
+}
+
+fn perc_iva(codici: &[CodiceIva], cod: &str) -> f64 {
+    trova_iva(codici, cod).map(|c| c.perc).unwrap_or(0.0)
+}
+
+/// Importo netto della riga nel suo documento: con i prezzi ivati è lo scorporo
+/// dell'importo ivato della riga (il riepilogo invece scorpora il totale per codice Iva).
+pub fn importo_netto_riga(r: &RigaDoc, doc: &Documento, codici: &[CodiceIva]) -> f64 {
+    if doc.prezzi_ivati {
+        scorporo(importo_ivato_riga(r), perc_iva(codici, &r.cod_iva))
+    } else {
+        importo_riga(r)
+    }
+}
+
+/// Prezzo unitario netto (prima degli sconti) della riga nel suo documento
+pub fn prezzo_netto_unitario(r: &RigaDoc, doc: &Documento, codici: &[CodiceIva]) -> f64 {
+    if doc.prezzi_ivati {
+        r.prezzo_ivato * 100.0 / (100.0 + perc_iva(codici, &r.cod_iva))
+    } else {
+        r.prezzo_netto
+    }
+}
+
+/// Prezzo netto a 4 decimali da un prezzo ivato (e viceversa), per tenere allineati i due prezzi
+pub fn netto_da_ivato(ivato: f64, perc: f64) -> f64 {
+    (ivato * 100.0 / (100.0 + perc) * 10000.0).round() / 10000.0
+}
+
+pub fn ivato_da_netto(netto: f64, perc: f64) -> f64 {
+    (netto * (100.0 + perc) / 100.0 * 10000.0).round() / 10000.0
+}
+
 /// Una riga del riepilogo Iva
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RiepilogoIva {
@@ -124,11 +169,13 @@ struct Acc {
     iva_forzata: f64,
     has_forzata: bool,
     netto_non_forzato: f64,
+    /// Totale Iva inclusa (documenti con prezzi ivati) e imposta che ne risulta dallo scorporo
+    ivato: f64,
+    imposta_da_ivato: f64,
 }
 
-fn add(gruppi: &mut Vec<Acc>, cod: &str, importo: f64, forzata: Option<f64>) {
-    let pos = gruppi.iter().position(|g| g.cod.eq_ignore_ascii_case(cod));
-    let g = match pos {
+fn gruppo<'a>(gruppi: &'a mut Vec<Acc>, cod: &str) -> &'a mut Acc {
+    match gruppi.iter().position(|g| g.cod.eq_ignore_ascii_case(cod)) {
         Some(p) => &mut gruppi[p],
         None => {
             gruppi.push(Acc {
@@ -137,10 +184,16 @@ fn add(gruppi: &mut Vec<Acc>, cod: &str, importo: f64, forzata: Option<f64>) {
                 iva_forzata: 0.0,
                 has_forzata: false,
                 netto_non_forzato: 0.0,
+                ivato: 0.0,
+                imposta_da_ivato: 0.0,
             });
             gruppi.last_mut().unwrap()
         }
-    };
+    }
+}
+
+fn add(gruppi: &mut Vec<Acc>, cod: &str, importo: f64, forzata: Option<f64>) {
+    let g = gruppo(gruppi, cod);
     g.netto += importo;
     match forzata {
         Some(v) => {
@@ -152,12 +205,21 @@ fn add(gruppi: &mut Vec<Acc>, cod: &str, importo: f64, forzata: Option<f64>) {
 }
 
 pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> Totali {
+    let perc_of = |cod: &str| perc_iva(codici, cod);
     let mut gruppi: Vec<Acc> = Vec::new();
     let mut tot_merce = 0.0;
     let mut imp_ra = 0.0;
     for r in &doc.righe {
         if r.cod_iva.is_empty() {
             continue; // riga descrittiva
+        }
+        if doc.prezzi_ivati {
+            // prezzi Iva inclusa: si sommano gli importi ivati, lo scorporo è per codice Iva
+            gruppo(&mut gruppi, &r.cod_iva).ivato += importo_ivato_riga(r);
+            if r.ritenuta {
+                imp_ra += importo_netto_riga(r, doc, codici);
+            }
+            continue;
         }
         let imp = importo_riga(r);
         tot_merce += imp;
@@ -166,12 +228,30 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
         }
         add(&mut gruppi, &r.cod_iva, imp, r.iva_forzata);
     }
-    let spese = round2(doc.spese_importo);
-    if spese != 0.0 && !doc.spese_cod_iva.is_empty() {
-        add(&mut gruppi, &doc.spese_cod_iva, spese, None);
+    if doc.prezzi_ivati {
+        for g in &mut gruppi {
+            let netto = scorporo(g.ivato, perc_of(&g.cod));
+            g.netto += netto;
+            g.imposta_da_ivato = round2(g.ivato - netto);
+            tot_merce += netto;
+        }
     }
-
-    let perc_of = |cod: &str| trova_iva(codici, cod).map(|c| c.perc).unwrap_or(0.0);
+    // spese: con i prezzi ivati l'importo delle spese è Iva inclusa
+    let mut spese = round2(doc.spese_importo);
+    if spese != 0.0 && !doc.spese_cod_iva.is_empty() {
+        if doc.prezzi_ivati {
+            let p = perc_of(&doc.spese_cod_iva);
+            let g = gruppo(&mut gruppi, &doc.spese_cod_iva);
+            let prima = scorporo(g.ivato, p);
+            g.ivato += spese;
+            let dopo = scorporo(g.ivato, p);
+            g.netto += dopo - prima;
+            g.imposta_da_ivato = round2(g.ivato - dopo);
+            spese = round2(dopo - prima);
+        } else {
+            add(&mut gruppi, &doc.spese_cod_iva, spese, None);
+        }
+    }
 
     // Cassa previdenziale: codice Iva del gruppo con aliquota più alta, poi |imponibile| più alto
     let mut cassa = 0.0;
@@ -193,24 +273,39 @@ pub fn calcola_totali(doc: &Documento, codici: &[CodiceIva], az: &Azienda) -> To
         }
     }
 
-    let mut riep: Vec<RiepilogoIva> = gruppi
-        .iter()
-        .map(|g| {
-            let ci = trova_iva(codici, &g.cod);
+    // riepilogo fissato (documenti importati) oppure calcolato dai gruppi
+    let voci: Vec<(String, f64, f64)> = if !doc.riepilogo_fissato.is_empty() {
+        doc.riepilogo_fissato
+            .iter()
+            .map(|f| (f.cod_iva.clone(), round2(f.imponibile), round2(f.imposta)))
+            .collect()
+    } else {
+        gruppi
+            .iter()
+            .map(|g| {
+                let perc = perc_of(&g.cod);
+                let imponibile = round2(g.netto);
+                let imposta = if g.has_forzata {
+                    round2(g.imposta_da_ivato + g.netto_non_forzato * perc / 100.0 + g.iva_forzata)
+                } else {
+                    round2(g.imposta_da_ivato + round2(g.netto_non_forzato) * perc / 100.0)
+                };
+                (g.cod.clone(), imponibile, imposta)
+            })
+            .collect()
+    };
+    let mut riep: Vec<RiepilogoIva> = voci
+        .into_iter()
+        .map(|(cod, imponibile, imposta)| {
+            let ci = trova_iva(codici, &cod);
             let perc = ci.map(|c| c.perc).unwrap_or(0.0);
-            let imponibile = round2(g.netto);
-            let imposta = if g.has_forzata {
-                round2(g.netto_non_forzato * perc / 100.0 + g.iva_forzata)
-            } else {
-                round2(imponibile * perc / 100.0)
-            };
             let indetr = ci.map(|c| c.perc_indetraibile).unwrap_or(0.0);
             let imposta_detraibile = round2(imposta * (100.0 - indetr) / 100.0);
             RiepilogoIva {
-                cod_iva: g.cod.clone(),
+                cod_iva: cod.clone(),
                 descrizione: ci
                     .map(|c| c.descrizione.clone())
-                    .unwrap_or_else(|| format!("Codice {} sconosciuto", g.cod)),
+                    .unwrap_or_else(|| format!("Codice {cod} sconosciuto")),
                 perc,
                 classe: ci.map(|c| c.classe).unwrap_or(ClasseIva::Imponibile),
                 natura: ci.map(|c| c.natura.clone()).unwrap_or_default(),
@@ -398,6 +493,83 @@ mod tests {
         assert!((t.iva_detraibile - 19.81).abs() < 1e-9);
         // l'indetraibilità non cambia il totale né quanto si paga
         assert!((t.netto_a_pagare - t.tot_doc).abs() < 1e-9);
+    }
+
+    /// Prezzi Iva inclusa (caso reale di DDT): sei righe al 22% per 1250,00 Iva inclusa.
+    /// Lo scorporo è sul totale del codice Iva: 1250 / 1,22 = 1024,59, Iva 225,41.
+    #[test]
+    fn prezzi_ivati_scorporo_per_codice() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::D, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.prezzi_ivati = true;
+        for (q, p) in [
+            (300.0, 1.7),
+            (200.0, 0.4),
+            (1.0, 50.0),
+            (1.0, 300.0),
+            (3.0, 70.0),
+            (1.0, 100.0),
+        ] {
+            let mut r = riga(q, 0.0, "22");
+            r.prezzo_ivato = p;
+            d.righe.push(r);
+        }
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_doc - 1250.0).abs() < 1e-9);
+        assert!((t.tot_netto - 1024.59).abs() < 1e-9);
+        assert!((t.tot_iva - 225.41).abs() < 1e-9);
+        assert!((t.totale_merce - 1024.59).abs() < 1e-9);
+        // il netto di riga è lo scorporo dell'importo ivato della riga
+        assert!((importo_netto_riga(&d.righe[0], &d, &iva) - 418.03).abs() < 1e-9);
+    }
+
+    /// Prezzi ivati con sconto, due aliquote e spese Iva inclusa
+    #[test]
+    fn prezzi_ivati_sconti_aliquote_spese() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::B, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.prezzi_ivati = true;
+        let mut r = riga(30.0, 0.0, "22");
+        r.prezzo_ivato = 3.0;
+        r.sconti = "50%".into(); // 45,00
+        d.righe.push(r);
+        let mut r = riga(1.0, 0.0, "4");
+        r.prezzo_ivato = 10.40; // 10,00 + 0,40
+        d.righe.push(r);
+        d.spese_importo = 5.0; // Iva inclusa
+        d.spese_cod_iva = "22".into();
+        let t = calcola_totali(&d, &iva, &az);
+        // 22%: 50,00 ivati → 40,98 + 9,02; 4%: 10,00 + 0,40
+        assert!((t.tot_doc - 60.40).abs() < 1e-9);
+        assert!((t.tot_netto - 50.98).abs() < 1e-9);
+        assert!((t.tot_iva - 9.42).abs() < 1e-9);
+        // spese nette = scorporo(50) − scorporo(45) = 40,98 − 36,89
+        assert!((t.spese - 4.09).abs() < 1e-9);
+    }
+
+    /// Riepilogo fissato (documento importato): sostituisce il calcolo
+    #[test]
+    fn riepilogo_fissato() {
+        let iva = defaults::codici_iva();
+        let az = Azienda::default();
+        let mut d = Documento::nuovo(TipoDoc::B, chrono::NaiveDate::from_ymd_opt(2026, 1, 10).unwrap());
+        d.prezzi_ivati = true;
+        let mut r = riga(1.0, 0.0, "22");
+        r.prezzo_ivato = 15.0;
+        d.righe.push(r);
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_netto - 12.30).abs() < 1e-9);
+        d.riepilogo_fissato = vec![IvaFissata {
+            cod_iva: "22".into(),
+            imponibile: 12.29,
+            imposta: 2.71,
+        }];
+        let t = calcola_totali(&d, &iva, &az);
+        assert!((t.tot_netto - 12.29).abs() < 1e-9);
+        assert!((t.tot_iva - 2.71).abs() < 1e-9);
+        assert!((t.tot_doc - 15.0).abs() < 1e-9);
     }
 
     /// Regime del margine e reverse charge in vendita non fanno scattare il bollo

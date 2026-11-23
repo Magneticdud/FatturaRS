@@ -2,7 +2,7 @@
 //! La stessa funzione potrà servire la versione web.
 
 use crate::archivio::Archivio;
-use crate::calc::{importo_riga, round2};
+use crate::calc::{importo_ivato_riga, importo_riga, round2};
 use crate::model::Documento;
 
 fn h(s: &str) -> String {
@@ -54,9 +54,14 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
                 h(&r.descrizione),
                 qta(r.qta),
                 h(&r.udm),
-                euro(r.prezzo_netto),
+                // nei documenti a prezzi ivati si stampano prezzi e importi Iva inclusa
+                euro(if d.prezzi_ivati { r.prezzo_ivato } else { r.prezzo_netto }),
                 h(&r.sconti),
-                euro(importo_riga(r)),
+                euro(if d.prezzi_ivati {
+                    importo_ivato_riga(r)
+                } else {
+                    importo_riga(r)
+                }),
                 h(&r.cod_iva)
             ));
         }
@@ -105,7 +110,11 @@ pub fn documento_html(arc: &Archivio, d: &Documento) -> String {
             ));
         }
         if t.spese != 0.0 {
-            s.push_str(&format!("<tr><td>Spese</td><td class=n>{}</td></tr>", euro(t.spese)));
+            s.push_str(&format!(
+                "<tr><td>{}</td><td class=n>{}</td></tr>",
+                h(d.descrizione_spese()),
+                euro(t.spese)
+            ));
         }
         if t.bollo != 0.0 {
             s.push_str(&format!("<tr><td>Bollo</td><td class=n>{}</td></tr>", euro(t.bollo)));
@@ -182,7 +191,7 @@ tr.tot td{{font-weight:bold;font-size:14px;border-top:2px solid #1d4f91}}
 {dest}
 <h1>{titolo}</h1>
 {rif}{trasporto}
-<table><tr><th>Codice</th><th>Descrizione</th><th class=n>Q.tà</th><th>U.m.</th><th class=n>Prezzo</th><th class=n>Sconti</th><th class=n>Importo</th><th class=c>Iva</th></tr>{righe}</table>
+<table><tr><th>Codice</th><th>Descrizione</th><th class=n>Q.tà</th><th>U.m.</th><th class=n>{th_prezzo}</th><th class=n>Sconti</th><th class=n>Importo</th><th class=c>Iva</th></tr>{righe}</table>
 <div class=bottom>
 <div><table><tr><th>Iva</th><th>Descrizione</th><th class=n>Imponibile</th><th class=n>Imposta</th></tr>{riep}</table>
 <p><b>Pagamento:</b> {pag}</p>{scad_tab}{iban}</div>
@@ -217,6 +226,7 @@ tr.tot td{{font-weight:bold;font-size:14px;border-top:2px solid #1d4f91}}
         },
         dest = dest,
         rif = rif,
+        th_prezzo = if d.prezzi_ivati { "Prezzo Iva incl." } else { "Prezzo" },
         trasporto = trasporto,
         righe = righe,
         riep = riep,

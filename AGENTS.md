@@ -20,6 +20,9 @@ cargo test --workspace                                  # va sempre lanciato con
 cargo test --workspace --release -- --ignored volume    # prova di carico, solo se tocchi db.rs/archivio
 cargo run --bin fattura-desktop -- --screenshot out.png # screenshot della UI su archivio d'esempio
                                                         # in memoria (apre la finestra, non tocca dati veri)
+scripts/prepara-firebird25.sh                           # Firebird 2.5 embedded per --importa-easyfatt
+cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuovo.efdb \
+    --firebird ~/.cache/fattura-rs/firebird25           # importazione Easyfatt (scrivere fuori dal repo)
 ```
 
 ## Architettura — regole da rispettare
@@ -34,6 +37,8 @@ cargo run --bin fattura-desktop -- --screenshot out.png # screenshot della UI su
 - **`src/ui_*.rs`, `app.rs`, `widgets.rs`** sono solo interfaccia egui: niente regole di calcolo
   qui, vanno in `fattura-core`.
 - I modelli restano serializzabili (`serde`), servono per la futura API JSON / webapp.
+- Importazione Easyfatt: la lettura del `.eft` (Firebird, `rsfbclient`) sta solo in `src/easyfatt.rs`;
+  la conversione in `fattura-core/src/easyfatt.rs`, testata con dati inventati (mai archivi veri nei test).
 
 ## Regole di dominio
 

@@ -39,6 +39,9 @@ pub struct Azienda {
     pub proponi_bollo: bool,
     pub importo_bollo: f64,
     pub bollo_a_carico_cliente: bool,
+    /// I nuovi documenti di vendita partono con i prezzi Iva inclusa
+    #[serde(default)]
+    pub prezzi_ivati_vendite: bool,
 }
 
 impl Default for Azienda {
@@ -68,6 +71,7 @@ impl Default for Azienda {
             proponi_bollo: true,
             importo_bollo: 2.0,
             bollo_a_carico_cliente: true,
+            prezzi_ivati_vendite: false,
         }
     }
 }
@@ -269,7 +273,7 @@ pub struct Rata {
 }
 
 /// Riga di documento
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RigaDoc {
     pub id_articolo: Option<Id>,
     pub codice: String,
@@ -277,6 +281,9 @@ pub struct RigaDoc {
     pub qta: f64,
     pub udm: String,
     pub prezzo_netto: f64,
+    /// Prezzo Iva inclusa: usato al posto del netto nei documenti con `prezzi_ivati`
+    #[serde(default)]
+    pub prezzo_ivato: f64,
     /// es. "10+5%"
     pub sconti: String,
     pub cod_iva: String,
@@ -333,6 +340,9 @@ pub struct Documento {
     /// Spese di incasso/trasporto (importo e codice Iva)
     pub spese_importo: f64,
     pub spese_cod_iva: String,
+    /// Descrizione delle spese (es. "Spedizione tramite corriere"); vuota = "Spese"
+    #[serde(default)]
+    pub spese_descrizione: String,
     /// Tipo documento SDI per autofatture (TD16..TD27); vuoto = da tipo
     pub tipo_doc_sdi: String,
     /// Ordini: stato evasione; documenti inclusi in un altro
@@ -346,6 +356,21 @@ pub struct Documento {
     /// Riferimenti per la fattura elettronica (ordine d'acquisto, contratto, CIG/CUP...)
     #[serde(default)]
     pub riferimenti_fe: Vec<RiferimentoFe>,
+    /// Prezzi Iva inclusa: le righe usano `prezzo_ivato` e l'Iva si scorpora dal totale per codice
+    #[serde(default)]
+    pub prezzi_ivati: bool,
+    /// Riepilogo Iva fissato (documenti importati): imponibile e imposta per codice Iva come
+    /// li aveva calcolati il programma d'origine. Vale finché le righe non cambiano.
+    #[serde(default)]
+    pub riepilogo_fissato: Vec<IvaFissata>,
+}
+
+/// Imponibile e imposta di un codice Iva fissati nel documento
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct IvaFissata {
+    pub cod_iva: String,
+    pub imponibile: f64,
+    pub imposta: f64,
 }
 
 /// Stato di un ordine
@@ -440,6 +465,31 @@ pub struct RiferimentoFe {
 }
 
 impl Documento {
+    /// Il riepilogo fissato vale ancora dopo la modifica da `prima` a `self`?
+    /// Sì se non è cambiato nulla di ciò che entra nel calcolo di imponibile e Iva.
+    pub fn stessa_base_di_calcolo(&self, prima: &Documento) -> bool {
+        let riga = |d: &Documento, r: &RigaDoc| {
+            (
+                r.qta,
+                if d.prezzi_ivati { r.prezzo_ivato } else { r.prezzo_netto },
+                r.sconti.clone(),
+                r.cod_iva.clone(),
+                r.iva_forzata,
+            )
+        };
+        self.prezzi_ivati == prima.prezzi_ivati
+            && self.spese_importo == prima.spese_importo
+            && self.spese_cod_iva == prima.spese_cod_iva
+            && self.cassa_prev_attiva == prima.cassa_prev_attiva
+            && self.perc_cassa_prev == prima.perc_cassa_prev
+            && self.righe.len() == prima.righe.len()
+            && self
+                .righe
+                .iter()
+                .zip(&prima.righe)
+                .all(|(a, b)| riga(self, a) == riga(prima, b))
+    }
+
     pub fn nuovo(tipo: TipoDoc, data: NaiveDate) -> Self {
         Self {
             id: 0,
@@ -469,12 +519,24 @@ impl Documento {
             bollo_addebitato: false,
             spese_importo: 0.0,
             spese_cod_iva: String::new(),
+            spese_descrizione: String::new(),
             tipo_doc_sdi: String::new(),
             incluso_in: None,
             origine: Vec::new(),
             stato_ordine: StatoOrdine::default(),
             data_consegna: None,
             riferimenti_fe: Vec::new(),
+            prezzi_ivati: false,
+            riepilogo_fissato: Vec::new(),
+        }
+    }
+
+    /// Descrizione delle spese per stampa e fattura elettronica
+    pub fn descrizione_spese(&self) -> &str {
+        if self.spese_descrizione.trim().is_empty() {
+            "Spese"
+        } else {
+            self.spese_descrizione.trim()
         }
     }
 

@@ -27,6 +27,20 @@ Su Linux `target/release/fattura-desktop`.
 
 Opzioni: `fattura-desktop [archivio.efdb] [--sezione vendite] [--screenshot file.png]`.
 
+## Importare un archivio Easyfatt
+
+Gli archivi di Danea Easyfatt (`.eft`) sono database Firebird 2.5: per leggerli serve la libreria
+embedded di Firebird 2.5, che si usa solo durante l'importazione.
+
+    scripts/prepara-firebird25.sh            # una volta: scarica Firebird 2.5.9 in ~/.cache/fattura-rs/firebird25
+    fattura-desktop --importa-easyfatt "Archivio.eft" nuovo.efdb --firebird ~/.cache/fattura-rs/firebird25
+
+Il file `.eft` non viene modificato (si legge da una copia temporanea) e l'archivio di destinazione
+deve essere nuovo. Accanto all'archivio viene scritto `nuovo.importazione.txt` con quello che è stato
+importato, gli avvisi e il confronto dei totali con quelli salvati da Easyfatt. Con `--json tabelle.json`
+si salvano anche le tabelle lette (si possono poi usare al posto del `.eft`, senza Firebird).
+Su Windows la cartella da indicare con `--firebird` è quella che contiene `fbembed.dll`.
+
 ## Struttura (pensata per il web)
 
 - `crates/fattura-core`: modelli, calcoli, numerazione, scadenze, magazzino, fattura elettronica, stampa HTML.

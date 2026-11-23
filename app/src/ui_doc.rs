@@ -3,7 +3,7 @@
 
 use chrono::Datelike;
 use egui::{Color32, RichText, Ui};
-use fattura_core::calc::{importo_riga, parse_sconti};
+use fattura_core::calc::{importo_ivato_riga, importo_riga, parse_sconti};
 use fattura_core::tipi::Area;
 use fattura_core::{Documento, RiferimentoFe, RigaDoc, StatoOrdine, TipoDoc, TipoRiferimentoFe};
 
@@ -93,6 +93,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 d.numero = app.arc.prossimo_numero(d.tipo, d.data.year(), &d.sezionale, 0);
                 d.incluso_in = None;
                 d.origine.clear();
+                d.riepilogo_fissato.clear();
                 d.scadenze.clear();
                 d.stato_ordine = StatoOrdine::default();
                 d.data_consegna = None;
@@ -459,6 +460,15 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                         ui.end_row();
                     }
                 });
+                if !d.riepilogo_fissato.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "Imponibile e Iva come nel documento importato. Se cambi righe o importi si ricalcolano.",
+                        )
+                        .small()
+                        .color(GRIGIO),
+                    );
+                }
                 if tot.bollo_suggerito && !d.bollo_addebitato {
                     ui.add_space(4.0);
                     ui.label(
@@ -689,6 +699,16 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                         .num_columns(2)
                         .spacing([10.0, 6.0])
                         .show(ui, |ui| {
+                            ui.label("Prezzi");
+                            let mut ivati = d.prezzi_ivati;
+                            if ui
+                                .checkbox(&mut ivati, "Prezzi Iva inclusa")
+                                .on_hover_text("Nelle righe si scrive il prezzo Iva inclusa; l'Iva si scorpora dal totale di ogni aliquota")
+                                .changed()
+                            {
+                                arc.imposta_prezzi_ivati(&mut d, ivati);
+                            }
+                            ui.end_row();
                             ui.label("Note (stampate)");
                             ui.add(
                                 egui::TextEdit::multiline(&mut d.note)
@@ -703,8 +723,13 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                                     .desired_width(420.0),
                             );
                             ui.end_row();
-                            ui.label("Spese");
+                            ui.label(if d.prezzi_ivati { "Spese (Iva incl.)" } else { "Spese" });
                             ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut d.spese_descrizione)
+                                        .hint_text("Spese")
+                                        .desired_width(200.0),
+                                );
                                 importo(ui, &mut d.spese_importo);
                                 ui.label("Iva");
                                 iva_combo(ui, "spese_iva", arc, &mut d.spese_cod_iva);
@@ -761,6 +786,9 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
                 }),
             }
         });
+
+    // il prezzo non in uso (netto o ivato) segue quello che si modifica
+    app.arc.allinea_prezzi(&mut d);
 
     // riporta le modifiche nella scheda aperta
     if let Editor::Documento(doc) = &mut app.editor {
@@ -965,7 +993,7 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
                         "Descrizione",
                         "Q.tà",
                         "U.m.",
-                        "Prezzo",
+                        if d.prezzi_ivati { "Prezzo ivato" } else { "Prezzo" },
                         "Sconti",
                         "Importo",
                         "Iva",
@@ -1008,7 +1036,11 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
                         } else {
                             quantita(ui, &mut r.qta);
                             ui.add_sized([40.0, 22.0], egui::TextEdit::singleline(&mut r.udm));
-                            prezzo(ui, &mut r.prezzo_netto);
+                            if d.prezzi_ivati {
+                                prezzo(ui, &mut r.prezzo_ivato).on_hover_text("Prezzo Iva inclusa");
+                            } else {
+                                prezzo(ui, &mut r.prezzo_netto);
+                            }
                             let ok = parse_sconti(&r.sconti).is_ok();
                             let te = egui::TextEdit::singleline(&mut r.sconti).text_color(if ok {
                                 Color32::BLACK
@@ -1017,7 +1049,12 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
                             });
                             ui.add_sized([64.0, 22.0], te)
                                 .on_hover_text("Esempi: 10  oppure  10+5+7%");
-                            ui.label(RichText::new(euro(importo_riga(r))).strong());
+                            let imp = if d.prezzi_ivati {
+                                importo_ivato_riga(r)
+                            } else {
+                                importo_riga(r)
+                            };
+                            ui.label(RichText::new(euro(imp)).strong());
                             iva_combo(ui, &format!("iva_r{i}"), arc, &mut r.cod_iva);
                             ui.checkbox(&mut r.ritenuta, "");
                         }

@@ -14,7 +14,7 @@ use fattura_core::store::Store;
 use fattura_core::{Archivio, TipoDoc};
 use rusqlite::{params, Connection, OptionalExtension};
 
-const VERSIONE_SCHEMA: i64 = 1;
+const VERSIONE_SCHEMA: i64 = 2;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS config (
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS documenti_righe (
     id_articolo INTEGER,
     codice TEXT, descrizione TEXT,
     qta REAL NOT NULL DEFAULT 0, udm TEXT,
-    prezzo_netto REAL NOT NULL DEFAULT 0, sconti TEXT, cod_iva TEXT,
+    prezzo_netto REAL NOT NULL DEFAULT 0, prezzo_ivato REAL NOT NULL DEFAULT 0, sconti TEXT, cod_iva TEXT,
     ritenuta INTEGER NOT NULL DEFAULT 0, gia_movimentata INTEGER NOT NULL DEFAULT 0,
     iva_forzata REAL,
     importo REAL NOT NULL DEFAULT 0,
@@ -159,6 +159,20 @@ pub fn is_sqlite(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Aggiorna gli archivi creati con versioni precedenti dello schema
+fn migra(conn: &Connection) -> Result<(), String> {
+    // versione 2: prezzo Iva inclusa nelle righe
+    let ha_colonna = conn
+        .prepare("SELECT 1 FROM pragma_table_info('documenti_righe') WHERE name = 'prezzo_ivato'")
+        .and_then(|mut st| st.exists([]))
+        .map_err(e)?;
+    if !ha_colonna {
+        conn.execute_batch("ALTER TABLE documenti_righe ADD COLUMN prezzo_ivato REAL NOT NULL DEFAULT 0;")
+            .map_err(e)?;
+    }
+    Ok(())
+}
+
 impl SqliteStore {
     pub fn apri(path: &Path) -> Result<Self, String> {
         if let Some(dir) = path.parent() {
@@ -168,15 +182,16 @@ impl SqliteStore {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")
             .map_err(e)?;
         conn.execute_batch(SCHEMA).map_err(e)?;
+        migra(&conn)?;
         let v: Option<String> = conn
             .query_row("SELECT valore FROM config WHERE chiave = 'versione_schema'", [], |r| {
                 r.get(0)
             })
             .optional()
             .map_err(e)?;
-        if v.is_none() {
+        if v.as_deref() != Some(VERSIONE_SCHEMA.to_string().as_str()) {
             conn.execute(
-                "INSERT INTO config(chiave, valore) VALUES ('versione_schema', ?1)",
+                "INSERT OR REPLACE INTO config(chiave, valore) VALUES ('versione_schema', ?1)",
                 [VERSIONE_SCHEMA.to_string()],
             )
             .map_err(e)?;
@@ -322,8 +337,8 @@ impl SqliteStore {
         let mut st = self
             .conn
             .prepare_cached(
-                "INSERT INTO documenti_righe(id_doc, pos, id_articolo, codice, descrizione, qta, udm, prezzo_netto, sconti, cod_iva, ritenuta, gia_movimentata, iva_forzata, importo)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+                "INSERT INTO documenti_righe(id_doc, pos, id_articolo, codice, descrizione, qta, udm, prezzo_netto, sconti, cod_iva, ritenuta, gia_movimentata, iva_forzata, importo, prezzo_ivato)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
             )
             .map_err(e)?;
         for (i, r) in d.righe.iter().enumerate() {
@@ -344,8 +359,9 @@ impl SqliteStore {
                 if r.cod_iva.is_empty() {
                     0.0
                 } else {
-                    fattura_core::calc::importo_riga(r)
-                }
+                    fattura_core::calc::importo_netto_riga(r, d, &arc.codici_iva)
+                },
+                r.prezzo_ivato
             ])
             .map_err(e)?;
         }
@@ -578,7 +594,7 @@ impl Store for SqliteStore {
             docs.push(d);
         }
         let indice: std::collections::HashMap<u64, usize> = docs.iter().enumerate().map(|(i, d)| (d.id, i)).collect();
-        let mut st = self.conn.prepare("SELECT id_doc, id_articolo, codice, descrizione, qta, udm, prezzo_netto, sconti, cod_iva, ritenuta, gia_movimentata, iva_forzata FROM documenti_righe ORDER BY id_doc, pos").map_err(e)?;
+        let mut st = self.conn.prepare("SELECT id_doc, id_articolo, codice, descrizione, qta, udm, prezzo_netto, sconti, cod_iva, ritenuta, gia_movimentata, iva_forzata, prezzo_ivato FROM documenti_righe ORDER BY id_doc, pos").map_err(e)?;
         let mut rows = st.query([]).map_err(e)?;
         while let Some(r) = rows.next().map_err(e)? {
             let id_doc = r.get::<_, i64>(0).map_err(e)? as u64;
@@ -594,6 +610,7 @@ impl Store for SqliteStore {
                 ritenuta: r.get(9).map_err(e)?,
                 gia_movimentata: r.get(10).map_err(e)?,
                 iva_forzata: r.get(11).map_err(e)?,
+                prezzo_ivato: r.get(12).map_err(e)?,
             };
             if let Some(&i) = indice.get(&id_doc) {
                 docs[i].righe.push(riga);
@@ -747,6 +764,53 @@ mod tests {
         let altro = dir.join("non_db.efdb");
         std::fs::write(&altro, "testo").unwrap();
         assert!(apri_archivio(&altro).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prezzi_ivati_riepilogo_fissato_e_migrazione() {
+        let dir = std::env::temp_dir().join(format!("fattura-rs-test-ivati-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let oggi = NaiveDate::from_ymd_opt(2026, 11, 21).unwrap();
+
+        // archivio creato con lo schema 1 (righe senza prezzo_ivato): si apre e si aggiorna
+        let vecchio = dir.join("vecchio.efdb");
+        {
+            let c = Connection::open(&vecchio).unwrap();
+            c.execute_batch(&SCHEMA.replace(" prezzo_ivato REAL NOT NULL DEFAULT 0,", ""))
+                .unwrap();
+            c.execute("INSERT INTO config(chiave, valore) VALUES ('versione_schema', '1')", [])
+                .unwrap();
+        }
+        let st = SqliteStore::apri(&vecchio).unwrap();
+        let v: String = st
+            .conn
+            .query_row("SELECT valore FROM config WHERE chiave = 'versione_schema'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(v, VERSIONE_SCHEMA.to_string());
+        let mut a = fattura_core::esempio::archivio_esempio(oggi);
+        let id = a.documenti[0].id;
+        let mut d = a.documento(id).unwrap().clone();
+        a.imposta_prezzi_ivati(&mut d, true);
+        a.salva_documento(d.clone());
+        // il riepilogo fissato resta solo se la base di calcolo non cambia nello stesso salvataggio
+        d.riepilogo_fissato = vec![IvaFissata {
+            cod_iva: "22".into(),
+            imponibile: 100.0,
+            imposta: 22.01,
+        }];
+        a.salva_documento(d.clone());
+        st.salva(&mut a).unwrap();
+
+        let b = st.carica().unwrap();
+        let x = b.documento(id).unwrap();
+        assert!(x.prezzi_ivati);
+        assert_eq!(x.riepilogo_fissato, d.riepilogo_fissato);
+        assert_eq!(x.righe, d.righe);
+        assert_eq!(b.totali(x).tot_iva, 22.01);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

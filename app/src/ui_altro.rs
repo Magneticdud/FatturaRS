@@ -715,6 +715,14 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                             cambiato |= importo(ui, &mut az.importo_bollo).changed();
                         });
                         ui.end_row();
+                        ui.label("Prezzi nelle vendite");
+                        cambiato |= ui
+                            .checkbox(
+                                &mut az.prezzi_ivati_vendite,
+                                "Nuovi documenti di vendita con prezzi Iva inclusa",
+                            )
+                            .changed();
+                        ui.end_row();
                         ui.label("Codice Iva predefinito");
                         egui::ComboBox::from_id_salt("ivadef")
                             .selected_text(app.arc.cod_iva_default.clone())

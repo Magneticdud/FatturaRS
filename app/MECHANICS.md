@@ -72,6 +72,31 @@ Anche l'importo d'acquisto di riga (prezzo d'acquisto × quantità) è arrotonda
   Non cambia totale né netto a pagare. Arrotondamento per codice Iva: **stimato**.
 - Percentuale ritenuta predefinita 20% e base al 100%: **stimate**.
 
+## Prezzi Iva inclusa
+
+Un documento può avere i prezzi Iva inclusa (`prezzi_ivati`): nelle righe si scrive il prezzo ivato.
+Regole verificate su un archivio Easyfatt reale (13.966 documenti, 25.093 righe):
+
+- Importo ivato di riga = round2(quantità × prezzo ivato × fattore sconti): coincide su tutte le righe.
+- Si sommano gli importi ivati per codice Iva (le spese di testata sono anch'esse Iva inclusa).
+  Totale documento = somma degli importi ivati: coincide su tutti i documenti.
+- Scorporo per codice Iva: imponibile = round2(totale ivato × 100 / (100 + aliquota)), Iva = totale ivato − imponibile.
+  Easyfatt divide alcuni totali diversamente di 1 centesimo (circa il 10% dei documenti): la sua
+  regola non è stata ricostruita con certezza (la più vicina è round2(x − 0,001), che sbaglia sul 4%), quindi
+  per i documenti nuovi si usa lo scorporo standard; per quelli importati vale il riepilogo fissato (sotto).
+- Il netto di una riga (per la fattura elettronica e i rapporti) è lo scorporo del suo importo ivato;
+  la somma dei netti di riga può differire di qualche centesimo dall'imponibile del riepilogo
+  (lo SDI tollera fino a 1 euro).
+- Il prezzo non in uso resta allineato: netto = ivato / (1 + aliquota) a 4 decimali, e viceversa.
+- Un documento creato includendone altri prende la modalità del primo documento incluso.
+
+## Riepilogo Iva fissato
+
+I documenti importati il cui riepilogo ricalcolato non coincide con quello salvato dal programma
+d'origine tengono imponibile e imposta per codice Iva del programma d'origine (sono documenti già emessi).
+Il riepilogo fissato decade appena cambia qualcosa che entra nel calcolo: righe (quantità, prezzo in uso,
+sconti, codice Iva, Iva forzata), spese, cassa previdenziale, modalità prezzi ivati.
+
 ## Bollo virtuale
 
 - Messaggi: "Nelle fatture da più di € 77,47 verrà automaticamente proposta l'applicazione del bollo virtuale" e
@@ -117,6 +142,18 @@ se quel documento viene eliminato tornano "confermato".
 
 Numero successivo = massimo del gruppo di numerazione nello stesso anno e sezionale + 1.
 Fatture, accompagnatorie, parcelle, note d'accredito/addebito e autofatture condividono il gruppo I.
+
+## Importazione da Easyfatt
+
+- Note di credito (N, V): Easyfatt salva quantità e importi negativi, qui diventano positivi
+  (il segno è nel tipo documento). Le scadenze vengono dalla prima nota di Easyfatt
+  (+ incasso, − pagamento) portate nel verso del documento.
+- Righe che in Easyfatt non movimentavano il magazzino (`MovMagazz = 0`) vengono segnate come già movimentate.
+  I movimenti di magazzino legati a documenti si ricalcolano; quelli manuali si importano.
+  La riga "Tutti" di `TArticoliMagazz` è un totale e viene ignorata.
+- Codici Iva: la classe di Easyfatt dà classe e natura (es. `NonImponibile.5` → N3.5, `VendRevCharge.3` → N6.3).
+- Non importati (segnalati nel rapporto): listini dal 4° al 9°, ritenute varie (Enasarco), contributo ambientale,
+  impegni manuali di magazzino. Gli sconti negativi (maggiorazioni) restano com'erano ma non sono calcolati.
 
 ## Magazzino
 

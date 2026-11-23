@@ -8,3 +8,7 @@ description = "Nucleo senza interfaccia: modelli, calcoli, numerazione, scadenze
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+
+[dev-dependencies]
+# solo per i test (rilettura del dump JSON delle tabelle Easyfatt)
+serde_json = "1"

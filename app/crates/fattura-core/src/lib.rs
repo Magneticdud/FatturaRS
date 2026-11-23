@@ -9,6 +9,7 @@
 pub mod archivio;
 pub mod calc;
 pub mod defaults;
+pub mod easyfatt;
 pub mod esempio;
 pub mod fatturapa;
 pub mod model;

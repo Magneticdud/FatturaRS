@@ -5,6 +5,7 @@
 
 mod app;
 mod db;
+mod easyfatt;
 mod sistema;
 mod ui_altro;
 mod ui_anag;
@@ -16,6 +17,20 @@ use std::path::PathBuf;
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--importa-easyfatt") {
+        // importazione da riga di comando, senza finestra
+        let codice = match easyfatt::opzioni(&args[i + 1..]).and_then(|o| match easyfatt::prepara_ambiente(&o)? {
+            Some(c) => Ok(c),
+            None => easyfatt::esegui(&o).map(|_| 0),
+        }) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("Errore: {e}");
+                1
+            }
+        };
+        std::process::exit(codice);
+    }
     let mut screenshot: Option<PathBuf> = None;
     let mut archivio: Option<PathBuf> = None;
     let mut sezione: Option<String> = None;
@@ -32,6 +47,7 @@ fn main() -> eframe::Result<()> {
             }
             "--help" | "-h" => {
                 println!("Uso: fattura-desktop [archivio.efdb] [--screenshot file.png] [--sezione home|vendite|clienti|prodotti|...]");
+                println!("     fattura-desktop --importa-easyfatt archivio.eft nuovo.efdb --firebird <cartella Firebird 2.5> [--json tabelle.json]");
                 return Ok(());
             }
             s if !s.starts_with("--") => archivio = Some(PathBuf::from(s)),
