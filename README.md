@@ -2,7 +2,21 @@
 
 Gestionale di fatturazione scritto in Rust con egui ed eframe, per Linux e Windows.
 L'archivio è un file SQLite e si usa senza installare un server. Il nucleo è separato
-dall'interfaccia desktop per consentire anche uno sviluppo web.
+dall'interfaccia desktop per consentire, in linea teorica, anche uno sviluppo web.
+
+## Perché
+
+Usavo EasyFatt da un decennio ma TeamSystem nel corso degli anni ha quintuplicato il prezzo dell'abbonamento annuale. Non aveva senso pagare 480 euro al mese (2026, senza cloud, il più del doppio con l'opzione cloud) per l'uso che ne facevo io quindi ho migrato alla soluzione che mi ha suggerito il commercialista e ho smesso di usare EasyFatt.
+
+Ogni tanto però mi faceva comodo vedere i vecchi dati di EasyFatt quindi ho chiesto a Claude Code di creare un visualizzatore di database EasyFatt.
+
+Questo programma può importare in modo **unidirezionale** i dati del database di EasyFatt e converte in sqlite il vecchio database FirebirdSQL 2.5 che usava EasyFatt (EOL da almeno decennio). Non è prevista la sincronizzazione bidirezionale in quanto non utilizzo più EasyFatt.
+
+C'è bisogno di scaricare il binario di FirebirdSQL 2.5, le istruzioni sono più sotto nel database.
+
+## Attenzione:
+
+In teoria il programma può generare i file della fatturazione elettronica ma ciò è **COMPLETAMENTE NON TESTATO**. I file sono tecnicamente validi ma le funzioni sono state generate da Claude Code e messi giusto con una rilettura ultraveloce del codice: a me serviva solo un *visualizzatore* di dati passati, non una suite di fatturazione completa.
 
 ## Funzioni principali
 
