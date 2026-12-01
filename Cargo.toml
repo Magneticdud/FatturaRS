@@ -5,7 +5,7 @@ resolver = "2"
 [package]
 license = "AGPL-3.0-or-later"
 name = "fattura-desktop"
-version = "0.1.6"
+version = "0.2.0"
 edition = "2021"
 description = "Gestionale di fatturazione (Rust, desktop Linux/Windows, nucleo pronto per webapp)"
 
