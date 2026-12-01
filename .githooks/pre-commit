@@ -5,11 +5,11 @@
 # Controlla solo se nel commit ci sono file .rs o la config di rustfmt.
 git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.rs$|rustfmt\.toml$' || exit 0
 
-cd "$(git rev-parse --show-toplevel)/app" || exit 1
+cd "$(git rev-parse --show-toplevel)" || exit 1
 
 if ! cargo fmt --all --check >/dev/null 2>&1; then
     echo "pre-commit: il codice Rust non è formattato."
-    echo "  Lancia:  (cd app && cargo fmt --all)  e riaggiungi i file con git add."
+    echo "  Lancia cargo fmt --all dalla radice e riaggiungi i file con git add."
     echo "  Per saltare il controllo una volta:  git commit --no-verify"
     exit 1
 fi

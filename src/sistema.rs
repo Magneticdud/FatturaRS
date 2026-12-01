@@ -24,8 +24,8 @@ pub fn cartella_dati() -> PathBuf {
 pub fn cartella_firebird() -> PathBuf {
     #[cfg(windows)]
     {
-        // distribuzione: "firebird25" accanto all'eseguibile; sviluppo: app/windows/firebird25
-        // (l'eseguibile è in app/target/<profilo>/)
+        // Cerca "firebird25" accanto all'eseguibile o in "windows/firebird25"
+        // dalla radice del repository durante lo sviluppo.
         if let Some(dir) = std::env::current_exe()
             .ok()
             .and_then(|e| e.parent().map(Path::to_path_buf))

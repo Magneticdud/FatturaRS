@@ -1,55 +1,110 @@
 # Fattura RS
 
-Gestionale di fatturazione scritto in Rust (egui/eframe) per Linux e Windows, con il nucleo
-separato dall'interfaccia in modo da poter diventare anche una webapp.
-
-Le regole di calcolo sono documentate in [`app/MECHANICS.md`](app/MECHANICS.md).
+Gestionale di fatturazione scritto in Rust con egui ed eframe, per Linux e Windows.
+L'archivio è un file SQLite e si usa senza installare un server. Il nucleo è separato
+dall'interfaccia desktop per consentire anche uno sviluppo web.
 
 ## Funzioni principali
 
-- Clienti, fornitori e prodotti (3 listini, costo, scorta minima)
-- Documenti di vendita e d'acquisto: preventivi, ordini, DDT, fatture, note d'accredito,
-  parcelle, ricevute, arrivi merce… con trasformazione da un tipo all'altro
-- Sconti a cascata, riepilogo Iva, ritenuta d'acconto, cassa previdenziale, bollo virtuale
-- Scadenziario, prima nota, magazzino
-- Stampa HTML/PDF e fattura elettronica XML (FPR12/FPA12)
-- Analisi ed esportazione CSV
-
-Elenco completo in [`app/README.md`](app/README.md).
+- Clienti, fornitori, storico dei documenti per cliente e prodotti con tre listini, costo e scorta minima
+- Documenti di vendita, tra cui preventivi, ordini, rapporti di intervento, DDT, pro-forma,
+  avvisi di parcella, fatture, fatture accompagnatorie, parcelle, note d'accredito e d'addebito,
+  autofatture, vendite al banco e ricevute fiscali
+- Documenti d'acquisto, tra cui ordini fornitore, arrivi merce, fatture e note d'accredito fornitore
+- Trasformazione dei documenti, ad esempio da preventivo a ordine, DDT e fattura differita
+- Sconti a cascata, riepilogo Iva per aliquota, ritenuta d'acconto, cassa previdenziale, bollo virtuale e spese
+- Scadenze automatiche, scadenziario di incassi e pagamenti e prima nota con saldi
+- Magazzino con giacenze, impegni e movimenti manuali
+- Stampa HTML con salvataggio in PDF dal browser e fattura elettronica XML (FPR12/FPA12)
+- Analisi del fatturato mensile, dei clienti e dei prodotti più venduti, con esportazione CSV
 
 ## Avvio rapido
 
 ```sh
-cd app
 cargo run --release --bin fattura-desktop
 ```
 
-Opzioni: `fattura-desktop [archivio.sqlite] [--sezione vendite] [--screenshot file.png]`.
-L'archivio è un file SQLite `.sqlite`, nessun server da installare.
+L'eseguibile accetta queste opzioni.
+
+```text
+fattura-desktop [archivio.sqlite] [--sezione vendite] [--screenshot file.png]
+```
+
+## Compilazione
+
+```sh
+cargo build --workspace --release
+```
+
+Su Linux l'eseguibile è `target/release/fattura-desktop`. Su Windows serve la
+toolchain Rust MSVC e l'eseguibile è `target/release/fattura-desktop.exe`.
+
+L'icona sorgente è in [`assets/icona.svg`](assets/icona.svg). Lo script
+[`scripts/genera-icone.sh`](scripts/genera-icone.sh) rigenera il PNG e l'ICO.
+Su Windows [`build.rs`](build.rs) incorpora l'icona nell'eseguibile. Su Linux,
+questi comandi installano l'icona e la voce di menu.
+
+```sh
+install -Dm644 assets/icona.svg ~/.local/share/icons/hicolor/scalable/apps/fattura-rs.svg
+install -Dm644 assets/fattura-rs.desktop ~/.local/share/applications/fattura-rs.desktop
+```
+
+## Importare un archivio Easyfatt
+
+Per leggere i file `.eft` di Danea Easyfatt serve Firebird 2.5 Embedded, caricato
+solo durante l'importazione. Su Linux lo script di preparazione scarica la
+versione 2.5.9 nella cartella `~/.cache/fattura-rs/firebird25` per impostazione predefinita.
+
+```sh
+scripts/prepara-firebird25.sh
+```
+
+Su Windows, estrai il [pacchetto ufficiale Firebird 2.5.9 Embedded x64](https://github.com/FirebirdSQL/firebird/releases/download/R2_5_9/Firebird-2.5.9.27139-0_x64_embed.zip)
+in una cartella `firebird25` accanto a `fattura-desktop.exe`, con `fbembed.dll`
+direttamente al suo interno.
+
+Dall'app usa **Impostazioni → Archivio → Importa da Easyfatt…**. Su Linux puoi
+anche avviare l'importazione dalla radice del progetto con questo comando.
+
+```sh
+cargo run --release --bin fattura-desktop -- --importa-easyfatt "Archivio.eft" nuovo.sqlite \
+    --firebird "${XDG_CACHE_HOME:-$HOME/.cache}/fattura-rs/firebird25"
+```
+
+L'importatore legge una copia temporanea del file `.eft` e scrive i dati in un
+nuovo file SQLite o in un archivio vuoto. Il rapporto `nuovo.importazione.txt`
+riporta gli avvisi, i dati importati e il confronto con i totali di Easyfatt.
+L'opzione `--json tabelle.json` salva anche le tabelle lette. Il JSON può essere
+usato come sorgente per rifare la conversione senza Firebird.
 
 ## Struttura del repository
 
 | Percorso | Contenuto |
 |---|---|
-| `app/` | Workspace Cargo: app desktop `fattura-desktop` |
-| `app/crates/fattura-core/` | Logica senza interfaccia: modelli, calcoli, scadenze, FatturaPA, stampa |
-| `app/src/` | Interfaccia egui e database SQLite (`db.rs`) |
-| `app/MECHANICS.md` | Regole di calcolo (tipi documento, sconti, Iva, scadenze…) |
+| [`Cargo.toml`](Cargo.toml) | Workspace Cargo e pacchetto desktop `fattura-desktop` |
+| [`crates/fattura-core/`](crates/fattura-core/) | Modelli, calcoli, numerazione, scadenze, magazzino, FatturaPA e stampa HTML, senza dipendenze grafiche o di I/O |
+| [`src/`](src/) | Interfaccia desktop egui/eframe e lettura degli archivi Easyfatt |
+| [`src/db.rs`](src/db.rs) | Implementazione SQLite del trait `Store`. Scrive i record registrati in `Archivio::modifiche` in una sola transazione |
+| [`MECHANICS.md`](MECHANICS.md) | Regole di calcolo per tipi documento, sconti, Iva, scadenze e importazione |
+
+Per una futura webapp si può riusare l'interfaccia egui con
+`eframe::WebRunner` e un'implementazione web di `Store`, oppure usare
+un'interfaccia separata con un'API JSON basata sui modelli serializzabili del nucleo.
 
 ## Test
 
 ```sh
-cd app
 cargo test --workspace
-cargo test --workspace --release -- --ignored volume   # prova di carico (5.000 clienti, 30.000 documenti)
+cargo test --workspace --release -- --ignored volume
 ```
+
+Il secondo comando esegue la prova di carico con 5.000 clienti e 30.000 documenti.
 
 ## Formattazione e git hook
 
-Il codice è formattato con `rustfmt` (configurazione in [`app/rustfmt.toml`](app/rustfmt.toml)):
+La configurazione di `rustfmt` è in [`rustfmt.toml`](rustfmt.toml).
 
 ```sh
-cd app
 cargo fmt --all
 ```
 
@@ -61,8 +116,9 @@ Rust non è formattato (`cargo fmt --all --check`). Scatta solo quando nel commi
 git config core.hooksPath .githooks
 ```
 
-Se il commit viene bloccato, lancia `cargo fmt --all` in `app/`, riaggiungi i file con
-`git add` e ripeti il commit. Per saltare il controllo una volta: `git commit --no-verify`.
+Se il commit viene bloccato, lancia `cargo fmt --all` dalla radice, riaggiungi i file
+con `git add` e ripeti il commit. Per saltare il controllo una volta, usa
+`git commit --no-verify`.
 
 ## Licenza
 

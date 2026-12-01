@@ -9,7 +9,7 @@ predisposto per diventare webapp. Lingua del codice, dei commenti e dei testi UI
 
 ## Comandi
 
-Tutti da `app/`:
+Tutti dalla radice del repository:
 
 ```sh
 cargo fmt --all                                         # formattazione (config in rustfmt.toml),
@@ -43,7 +43,7 @@ cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuo
 ## Regole di dominio
 
 - Prima di cambiare calcoli (sconti, arrotondamenti, Iva, ritenuta, cassa, bollo, scadenze,
-  numerazione, tipi documento) leggi `app/MECHANICS.md`: lì ci sono le regole di calcolo.
+  numerazione, tipi documento) leggi `MECHANICS.md`: lì ci sono le regole di calcolo.
   I punti segnati **stimato** non sono
   verificati: se li cambi, aggiorna anche MECHANICS.md.
 - Gli importi devono essere esatti al centesimo; aggiungi un test in
@@ -51,6 +51,6 @@ cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuo
 
 ## File da non toccare / non committare
 
-- `app/target/`, `agent-session.jsonl`, `build-activity.log`, `usage.json`, `inbox/`, `pinned/`
-  sono ignorati da git (vedi `.gitignore`).
+- `target/` è ignorata da git (vedi `.gitignore`). Lascia fuori dai commit eventuali file locali
+  di sessione, log, telemetria e materiale di lavoro.
 - Non committare archivi `.sqlite` con dati reali di clienti.
