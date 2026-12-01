@@ -77,83 +77,107 @@ pub fn home(app: &mut App, ui: &mut Ui) {
         .map(|x| x.2.importo)
         .sum();
     let da_pagare: f64 = aperte.iter().filter(|x| !x.2.pagata && !x.5).map(|x| x.2.importo).sum();
-    ui.horizontal(|ui| {
-        card(ui, &format!("Fatturato {anno} (imponibile)"), euro(fatt), BLU);
-        card(ui, "Da incassare", euro(da_incassare), VERDE);
-        card(ui, "Incassi scaduti", euro(scaduto), ROSSO);
-        card(ui, "Da pagare a fornitori", euro(da_pagare), ARANCIO);
-    });
-    ui.add_space(12.0);
-    ui.horizontal_top(|ui| {
-        scheda(ui, |ui| {
-            ui.set_width(520.0);
-            ui.label(RichText::new("Ultimi documenti").strong().color(BLU));
-            let mut docs: Vec<_> = app.arc.documenti.iter().collect();
-            docs.sort_by(|a, b| b.data.cmp(&a.data).then(b.id.cmp(&a.id)));
-            let mut apri = None;
-            egui::Grid::new("ultimi").striped(true).num_columns(3).show(ui, |ui| {
-                for d in docs.iter().take(10) {
-                    if ui.link(d.titolo()).clicked() {
-                        apri = Some((*d).clone());
+    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        let titolo_fatturato = format!("Fatturato {anno} (imponibile)");
+        let indicatori = [
+            (titolo_fatturato.as_str(), fatt, BLU),
+            ("Da incassare", da_incassare, VERDE),
+            ("Incassi scaduti", scaduto, ROSSO),
+            ("Da pagare a fornitori", da_pagare, ARANCIO),
+        ];
+        let per_riga = if ui.available_width() >= 950.0 {
+            4
+        } else if ui.available_width() >= 480.0 {
+            2
+        } else {
+            1
+        };
+        for riga in indicatori.chunks(per_riga) {
+            ui.horizontal(|ui| {
+                for &(titolo, valore, colore) in riga {
+                    card(ui, titolo, euro(valore), colore);
+                }
+            });
+        }
+        ui.add_space(12.0);
+        let layout = if ui.available_width() >= 1120.0 {
+            egui::Layout::left_to_right(egui::Align::Min)
+        } else {
+            egui::Layout::top_down(egui::Align::Min)
+        };
+        ui.with_layout(layout, |ui| {
+            scheda(ui, |ui| {
+                ui.set_width(520.0);
+                ui.label(RichText::new("Ultimi documenti").strong().color(BLU));
+                let mut docs: Vec<_> = app.arc.documenti.iter().collect();
+                docs.sort_by(|a, b| b.data.cmp(&a.data).then(b.id.cmp(&a.id)));
+                let mut apri = None;
+                egui::Grid::new("ultimi").striped(true).num_columns(3).show(ui, |ui| {
+                    for d in docs.iter().take(10) {
+                        if ui.link(d.titolo()).clicked() {
+                            apri = Some((*d).clone());
+                        }
+                        ui.label(&d.cliente.denominazione);
+                        ui.label(euro(app.arc.totali(d).tot_doc));
+                        ui.end_row();
                     }
-                    ui.label(&d.cliente.denominazione);
-                    ui.label(euro(app.arc.totali(d).tot_doc));
-                    ui.end_row();
+                });
+                if docs.is_empty() {
+                    ui.label(RichText::new("Nessun documento: vai in Vendite e premi Nuovo.").color(GRIGIO));
+                }
+                if let Some(d) = apri {
+                    let s = if d.tipo.info().area == Area::Vendite {
+                        Sezione::Vendite
+                    } else {
+                        Sezione::Acquisti
+                    };
+                    if s == Sezione::Vendite {
+                        app.tipo_vendite = d.tipo;
+                    } else {
+                        app.tipo_acquisti = d.tipo;
+                    }
+                    app.vai(s);
+                    app.doc_ui = Default::default();
+                    app.editor = Editor::Documento(Box::new(d));
                 }
             });
-            if docs.is_empty() {
-                ui.label(RichText::new("Nessun documento: vai in Vendite e premi Nuovo.").color(GRIGIO));
-            }
-            if let Some(d) = apri {
-                let s = if d.tipo.info().area == Area::Vendite {
-                    Sezione::Vendite
-                } else {
-                    Sezione::Acquisti
-                };
-                if s == Sezione::Vendite {
-                    app.tipo_vendite = d.tipo;
-                } else {
-                    app.tipo_acquisti = d.tipo;
-                }
-                app.vai(s);
-                app.doc_ui = Default::default();
-                app.editor = Editor::Documento(Box::new(d));
-            }
-        });
-        scheda(ui, |ui| {
-            ui.set_width(420.0);
-            ui.label(RichText::new("Prossime scadenze").strong().color(BLU));
-            egui::Grid::new("prox").striped(true).num_columns(3).show(ui, |ui| {
-                for (_, _, s, cli, _, incasso) in aperte.iter().filter(|x| !x.2.pagata).take(10) {
-                    let col = if s.data < oggi { ROSSO } else { Color32::BLACK };
-                    ui.label(RichText::new(data_it(s.data)).color(col));
-                    ui.label(cli);
-                    ui.label(
-                        RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo)))
-                            .color(if *incasso { VERDE } else { ARANCIO }),
-                    );
-                    ui.end_row();
+            scheda(ui, |ui| {
+                ui.set_width(420.0);
+                ui.label(RichText::new("Prossime scadenze").strong().color(BLU));
+                egui::Grid::new("prox").striped(true).num_columns(3).show(ui, |ui| {
+                    for (_, _, s, cli, _, incasso) in aperte.iter().filter(|x| !x.2.pagata).take(10) {
+                        let col = if s.data < oggi { ROSSO } else { Color32::BLACK };
+                        ui.label(RichText::new(data_it(s.data)).color(col));
+                        ui.label(cli);
+                        ui.label(
+                            RichText::new(format!("{}{}", if *incasso { "+" } else { "-" }, euro(s.importo)))
+                                .color(if *incasso { VERDE } else { ARANCIO }),
+                        );
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(6.0);
+                let g = app.arc.giacenze();
+                let sotto: Vec<_> = app
+                    .arc
+                    .articoli
+                    .iter()
+                    .filter(|a| {
+                        a.gestione_magazzino && g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0) < a.scorta_min
+                    })
+                    .collect();
+                if !sotto.is_empty() {
+                    ui.label(RichText::new("Prodotti sotto scorta").strong().color(ROSSO));
+                    for a in sotto.iter().take(6) {
+                        ui.label(format!(
+                            "{}  {}  (giacenza {})",
+                            a.codice,
+                            a.descrizione,
+                            fattura_core::stampa::qta(g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0))
+                        ));
+                    }
                 }
             });
-            ui.add_space(6.0);
-            let g = app.arc.giacenze();
-            let sotto: Vec<_> = app
-                .arc
-                .articoli
-                .iter()
-                .filter(|a| a.gestione_magazzino && g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0) < a.scorta_min)
-                .collect();
-            if !sotto.is_empty() {
-                ui.label(RichText::new("Prodotti sotto scorta").strong().color(ROSSO));
-                for a in sotto.iter().take(6) {
-                    ui.label(format!(
-                        "{}  {}  (giacenza {})",
-                        a.codice,
-                        a.descrizione,
-                        fattura_core::stampa::qta(g.get(&a.id).map(|x| x.giacenza()).unwrap_or(0.0))
-                    ));
-                }
-            }
         });
     });
 }
@@ -559,7 +583,7 @@ pub fn analisi(app: &mut App, ui: &mut Ui) {
                 egui::pos2(x0 + w / 2.0, rect.bottom() - 8.0),
                 egui::Align2::CENTER_CENTER,
                 nomi[i],
-                egui::FontId::proportional(12.0),
+                egui::TextStyle::Small.resolve(ui.style()),
                 GRIGIO,
             );
             if mesi[i] > 0.0 {
@@ -567,7 +591,7 @@ pub fn analisi(app: &mut App, ui: &mut Ui) {
                     egui::pos2(x0 + w * 0.66, base - hh(mesi[i]) - 8.0),
                     egui::Align2::CENTER_CENTER,
                     format!("{:.0}", mesi[i]),
-                    egui::FontId::proportional(10.0),
+                    egui::TextStyle::Small.resolve(ui.style()),
                     BLU,
                 );
             }
@@ -608,9 +632,8 @@ pub fn analisi(app: &mut App, ui: &mut Ui) {
 }
 
 pub fn impostazioni(app: &mut App, ui: &mut Ui) {
-    ui.horizontal(|ui| {
-        titolo_sezione(ui, "Impostazioni");
-        ui.add_space(20.0);
+    titolo_sezione(ui, "Impostazioni");
+    ui.horizontal_wrapped(|ui| {
         for (i, n) in ["Azienda", "Opzioni fiscali", "Codici Iva", "Pagamenti", "Archivio"]
             .iter()
             .enumerate()
@@ -628,7 +651,8 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
     });
     ui.add_space(6.0);
     let mut cambiato = false;
-    match app.stato.imp_tab {
+    let tab = app.stato.imp_tab;
+    let mut contenuto = |ui: &mut Ui| match tab {
         0 => {
             let az = &mut app.arc.azienda;
             scheda(ui, |ui| {
@@ -962,6 +986,11 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 });
             });
         }
+    };
+    if matches!(tab, 2 | 3) {
+        contenuto(ui);
+    } else {
+        egui::ScrollArea::both().id_salt(tab).show(ui, contenuto);
     }
     if cambiato {
         app.salva();

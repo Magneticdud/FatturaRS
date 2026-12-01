@@ -17,6 +17,40 @@ mod widgets;
 use std::path::PathBuf;
 
 const NOME_CON_VERSIONE: &str = concat!("Fattura RS ", env!("CARGO_PKG_VERSION"));
+const DIMENSIONI_MINIME: [f32; 2] = [960.0, 600.0];
+
+fn adatta_finestra(cc: &eframe::CreationContext<'_>) {
+    let Some(finestra) = cc.winit_window() else { return };
+    let Some(monitor) = finestra
+        .current_monitor()
+        .or_else(|| finestra.primary_monitor())
+        .or_else(|| finestra.available_monitors().next())
+    else {
+        return;
+    };
+
+    let scala = monitor.scale_factor();
+    let mut limite = monitor.size();
+    // Lascia spazio alle decorazioni della finestra e alla barra di sistema.
+    limite.width = limite.width.saturating_sub((32.0 * scala).ceil() as u32).max(1);
+    limite.height = limite.height.saturating_sub((80.0 * scala).ceil() as u32).max(1);
+
+    let mut minimo = limite;
+    minimo.width = minimo
+        .width
+        .min((f64::from(DIMENSIONI_MINIME[0]) * scala).round() as u32);
+    minimo.height = minimo
+        .height
+        .min((f64::from(DIMENSIONI_MINIME[1]) * scala).round() as u32);
+    finestra.set_min_inner_size(Some(minimo));
+
+    let attuale = finestra.inner_size();
+    limite.width = limite.width.min(attuale.width);
+    limite.height = limite.height.min(attuale.height);
+    if limite != attuale {
+        let _ = finestra.request_inner_size(limite);
+    }
+}
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -66,8 +100,8 @@ fn main() -> eframe::Result<()> {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(NOME_CON_VERSIONE)
-        .with_inner_size([1366.0, 820.0])
-        .with_min_inner_size([960.0, 600.0])
+        .with_inner_size([1600.0, 1000.0])
+        .with_clamp_size_to_monitor_size(true)
         .with_app_id("fattura-rs");
     // icona della finestra (barra del titolo, barra delle applicazioni)
     if let Ok(icona) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icona.png")) {
@@ -87,6 +121,9 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "fattura-rs",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, archivio, screenshot, sezione)))),
+        Box::new(move |cc| {
+            adatta_finestra(cc);
+            Ok(Box::new(app::App::new(cc, archivio, screenshot, sezione)))
+        }),
     )
 }

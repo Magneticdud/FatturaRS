@@ -81,7 +81,7 @@ pub fn finestra(app: &mut App, ctx: &egui::Context) {
     let mut chiudi = false;
     egui::Modal::new(egui::Id::unique("importa_easyfatt")).show(ctx, |ui| {
         ui.set_width(620.0);
-        ui.label(RichText::new("Importa da Easyfatt").strong().size(18.0).color(BLU));
+        titolo_sezione(ui, "Importa da Easyfatt");
         ui.add_space(6.0);
         let st = &mut app.import;
         if let Some((ok, testo)) = &st.esito {

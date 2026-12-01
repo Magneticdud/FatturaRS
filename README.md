@@ -4,6 +4,8 @@ Gestionale di fatturazione scritto in Rust con egui ed eframe, per Linux e Windo
 L'archivio è un file SQLite e si usa senza installare un server. Il nucleo è separato
 dall'interfaccia desktop per consentire, in linea teorica, anche uno sviluppo web.
 
+![Elenco delle fatture di vendita in Fattura RS, con dati di esempio](shots/now.png)
+
 ## Perché
 
 Usavo EasyFatt da un decennio ma TeamSystem nel corso degli anni ha quintuplicato il prezzo dell'abbonamento annuale. Non aveva senso pagare 480 euro al mese (2026, senza cloud, il più del doppio con l'opzione cloud) per l'uso che ne facevo io quindi ho migrato alla soluzione che mi ha suggerito il commercialista e ho smesso di usare EasyFatt.

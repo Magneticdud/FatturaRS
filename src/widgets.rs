@@ -4,10 +4,10 @@ use egui::{Color32, RichText, Ui};
 
 pub const BLU: Color32 = Color32::from_rgb(0x1d, 0x4f, 0x91);
 
-pub const ARANCIO: Color32 = Color32::from_rgb(0xe8, 0x7a, 0x1c);
-pub const VERDE: Color32 = Color32::from_rgb(0x2e, 0x8b, 0x3e);
+pub const ARANCIO: Color32 = Color32::from_rgb(0x9c, 0x4c, 0x11);
+pub const VERDE: Color32 = Color32::from_rgb(0x23, 0x72, 0x3a);
 pub const ROSSO: Color32 = Color32::from_rgb(0xc0, 0x39, 0x2b);
-pub const GRIGIO: Color32 = Color32::from_rgb(0x70, 0x70, 0x70);
+pub const GRIGIO: Color32 = Color32::from_rgb(0x51, 0x5d, 0x6d);
 pub const NAV_BG: Color32 = Color32::from_rgb(0x24, 0x3b, 0x5e);
 
 pub fn parse_num(s: &str) -> Option<f64> {
@@ -77,11 +77,11 @@ pub fn percentuale(ui: &mut Ui, v: &mut f64) -> egui::Response {
 }
 
 pub fn testo(ui: &mut Ui, s: &mut String, w: f32) -> egui::Response {
-    ui.add_sized([w, 22.0], egui::TextEdit::singleline(s))
+    ui.add_sized([w, ui.spacing().interact_size.y], egui::TextEdit::singleline(s))
 }
 
 pub fn titolo_sezione(ui: &mut Ui, s: &str) {
-    ui.label(RichText::new(s).size(20.0).strong().color(BLU));
+    ui.label(RichText::new(s).heading().strong().color(BLU));
 }
 
 pub fn euro(v: f64) -> String {
@@ -96,8 +96,8 @@ pub fn data_it(d: chrono::NaiveDate) -> String {
 pub fn data(ui: &mut Ui, id: egui::Id, d: &mut chrono::NaiveDate) -> egui::Response {
     let mut buf = ui.data_mut(|m| m.get_temp::<String>(id)).unwrap_or_else(|| data_it(*d));
     let r = ui.add_sized(
-        [96.0, 22.0],
-        egui::TextEdit::singleline(&mut buf).desired_width(92.0).id(id),
+        [110.0, ui.spacing().interact_size.y],
+        egui::TextEdit::singleline(&mut buf).id(id),
     );
     if r.changed() {
         if let Ok(nd) = chrono::NaiveDate::parse_from_str(buf.trim(), "%d/%m/%Y") {
@@ -120,9 +120,8 @@ pub fn data_facoltativa(ui: &mut Ui, id: egui::Id, d: &mut Option<chrono::NaiveD
     let valida = buf.trim().is_empty() || chrono::NaiveDate::parse_from_str(buf.trim(), "%d/%m/%Y").is_ok();
     let r = ui
         .add_sized(
-            [96.0, 22.0],
+            [110.0, ui.spacing().interact_size.y],
             egui::TextEdit::singleline(&mut buf)
-                .desired_width(92.0)
                 .hint_text("gg/mm/aaaa")
                 .text_color(if valida { Color32::BLACK } else { ROSSO })
                 .id(id),
@@ -148,24 +147,19 @@ pub fn scheda<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()
         .fill(Color32::WHITE)
         .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0xc8, 0xd3, 0xe0)))
-        .corner_radius(4)
+        .corner_radius(6)
         .inner_margin(10)
         .show(ui, |ui| ui.vertical(add).inner)
         .inner
 }
 
 pub fn pulsante(ui: &mut Ui, testo: &str) -> bool {
-    ui.add(egui::Button::new(testo).min_size(egui::vec2(0.0, 26.0)))
-        .clicked()
+    ui.button(testo).clicked()
 }
 
 pub fn pulsante_primario(ui: &mut Ui, testo: &str) -> bool {
-    ui.add(
-        egui::Button::new(RichText::new(testo).color(Color32::WHITE).strong())
-            .fill(BLU)
-            .min_size(egui::vec2(0.0, 26.0)),
-    )
-    .clicked()
+    ui.add(egui::Button::new(RichText::new(testo).color(Color32::WHITE).strong()).fill(BLU))
+        .clicked()
 }
 
 pub fn contiene(hay: &str, needle: &str) -> bool {

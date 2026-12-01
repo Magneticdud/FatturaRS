@@ -16,7 +16,15 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
     let nome = if clienti { "Clienti" } else { "Fornitori" };
     ui.horizontal(|ui| {
         titolo_sezione(ui, nome);
-        ui.add_space(20.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut app.cerca)
+                    .hint_text("Cerca per nome, codice, città…")
+                    .desired_width(250.0),
+            );
+        });
+    });
+    ui.horizontal_wrapped(|ui| {
         if pulsante_primario(ui, "+ Nuovo") {
             let codice = app.arc.prossimo_codice_anagrafica();
             app.editor = Editor::Anagrafica(Box::new(Anagrafica {
@@ -75,13 +83,6 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
         if pulsante(ui, "💾 Esporta CSV") {
             esporta_csv(app, clienti);
         }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut app.cerca)
-                    .hint_text("🔍 Cerca...")
-                    .desired_width(220.0),
-            );
-        });
     });
     ui.add_space(6.0);
 

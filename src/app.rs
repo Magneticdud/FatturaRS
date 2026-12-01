@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::db::SqliteStore;
-use egui::{Color32, RichText};
+use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, RichText, TextStyle};
 use fattura_core::store::Store;
 use fattura_core::{Anagrafica, Archivio, Articolo, Documento, TipoDoc};
 
@@ -288,29 +288,27 @@ impl App {
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
+        let chiaro = Color32::from_rgb(0xdc, 0xe7, 0xf6);
+        ui.label(RichText::new("Fattura RS").heading().strong().color(Color32::WHITE));
+        if !self.arc.azienda.nome.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&self.arc.azienda.nome).small().color(chiaro)).truncate())
+                .on_hover_text(&self.arc.azienda.nome);
+        }
         ui.add_space(10.0);
-        ui.vertical_centered(|ui| {
-            ui.label(RichText::new("Fattura RS").size(18.0).strong().color(Color32::WHITE));
-            ui.label(
-                RichText::new(&self.arc.azienda.nome)
-                    .size(11.0)
-                    .color(Color32::from_rgb(0xb8, 0xc8, 0xe0)),
-            );
-        });
-        ui.add_space(12.0);
+        let visuali = ui.visuals_mut();
+        visuali.selection.bg_fill = chiaro;
+        visuali.selection.stroke = egui::Stroke::new(1.0, chiaro);
+        visuali.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x33, 0x50, 0x77);
+        visuali.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, chiaro);
+        visuali.widgets.active = visuali.widgets.hovered;
         for s in Sezione::ALL {
             let sel = self.sezione == s;
-            let fill = if sel { ARANCIO } else { Color32::TRANSPARENT };
-            let txt = RichText::new(format!("  {}   {}", s.icona(), s.nome()))
-                .size(15.0)
-                .color(Color32::WHITE);
+            let colore = if sel { NAV_BG } else { chiaro };
+            let txt = RichText::new(format!("{}   {}", s.icona(), s.nome())).color(colore);
             let r = ui.add_sized(
-                [ui.available_width(), 34.0],
-                egui::Button::new(txt)
-                    .fill(fill)
-                    .frame(sel)
-                    .stroke(egui::Stroke::NONE)
-                    .corner_radius(3),
+                [ui.available_width(), 36.0],
+                egui::Button::selectable(sel, (if sel { txt.strong() } else { txt }, egui::Atom::grow()))
+                    .corner_radius(6),
             );
             if r.clicked() {
                 if matches!(self.editor, Editor::Nessuno) {
@@ -322,7 +320,7 @@ impl App {
                 }
             }
             if matches!(s, Sezione::Magazzino | Sezione::Acquisti | Sezione::Analisi) {
-                ui.add_space(8.0);
+                ui.add_space(6.0);
             }
         }
     }
@@ -334,7 +332,7 @@ impl App {
             let testo = testo.clone();
             egui::Modal::new(egui::Id::unique("conferma")).show(ctx, |ui| {
                 ui.set_width(360.0);
-                ui.label(RichText::new("Conferma").strong().size(16.0));
+                titolo_sezione(ui, "Conferma");
                 ui.add_space(6.0);
                 ui.label(testo);
                 ui.add_space(10.0);
@@ -381,7 +379,7 @@ impl App {
         let mut scelta: Option<bool> = None;
         egui::Modal::new(egui::Id::unique("primo")).show(ctx, |ui| {
             ui.set_width(440.0);
-            ui.label(RichText::new("Benvenuto").strong().size(18.0).color(BLU));
+            titolo_sezione(ui, "Benvenuto");
             ui.add_space(6.0);
             ui.label("Non è stato trovato un archivio. Puoi iniziare con un archivio vuoto per la tua azienda, oppure provare il programma con un archivio d'esempio con dati inventati.");
             if let Some(p) = &self.percorso {
@@ -451,14 +449,16 @@ impl eframe::App for App {
         }
 
         egui::Panel::left("nav")
-            .exact_size(190.0)
+            .exact_size(202.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
                     .fill(NAV_BG)
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
+                    .inner_margin(egui::Margin::symmetric(12, 14)),
             )
-            .show(ui, |ui| self.nav(ui));
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.nav(ui));
+            });
 
         egui::Panel::bottom("stato")
             .frame(
@@ -471,7 +471,7 @@ impl eframe::App for App {
                     match &self.messaggio {
                         Some((m, err)) => {
                             ui.label(RichText::new(m).color(if *err { ROSSO } else { VERDE }));
-                            if ui.small_button("✕").clicked() {
+                            if ui.button("✕").on_hover_text("Chiudi messaggio").clicked() {
                                 self.messaggio = None;
                             }
                         }
@@ -484,8 +484,15 @@ impl eframe::App for App {
                             .percorso
                             .as_ref()
                             .map(|p| p.display().to_string())
-                            .unwrap_or_else(|| "archivio d'esempio (non salvato)".into());
-                        ui.label(RichText::new(format!("Database SQLite: {p}")).small().color(GRIGIO));
+                            .unwrap_or_else(|| {
+                                if self.screenshot.is_some() {
+                                    "Archivio d'esempio (non salvato)".into()
+                                } else {
+                                    "Nessun archivio aperto".into()
+                                }
+                            });
+                        ui.add(egui::Label::new(RichText::new(&p).small().color(GRIGIO)).truncate())
+                            .on_hover_text(p);
                     });
                 });
             });
@@ -494,7 +501,7 @@ impl eframe::App for App {
             .frame(
                 egui::Frame::new()
                     .fill(Color32::from_rgb(0xf4, 0xf6, 0xf9))
-                    .inner_margin(12),
+                    .inner_margin(16),
             )
             .show(ui, |ui| match self.sezione {
                 Sezione::Home => crate::ui_altro::home(self, ui),
@@ -517,10 +524,44 @@ impl eframe::App for App {
 }
 
 fn imposta_stile(ctx: &egui::Context) {
+    let mut font = FontDefinitions::default();
+    font.font_data.insert(
+        "Cantarell".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Cantarell-Regular.otf"
+        ))),
+    );
+    font.font_data.insert(
+        "Cantarell Bold".into(),
+        Arc::new(FontData::from_static(include_bytes!(
+            "../assets/fonts/Cantarell-Bold.otf"
+        ))),
+    );
+    let titoli = FontFamily::Name("Titoli".into());
+    if let Some(proporzionali) = font.families.get_mut(&FontFamily::Proportional) {
+        proporzionali.insert(0, "Cantarell".into());
+        let mut famiglia_titoli = proporzionali.clone();
+        famiglia_titoli.insert(0, "Cantarell Bold".into());
+        font.families.insert(titoli.clone(), famiglia_titoli);
+    }
+    ctx.set_fonts(font);
+
     ctx.set_visuals(egui::Visuals::light());
     ctx.all_styles_mut(|s| {
-        s.spacing.item_spacing = egui::vec2(8.0, 6.0);
-        s.spacing.button_padding = egui::vec2(10.0, 4.0);
+        s.text_styles = [
+            (TextStyle::Small, FontId::proportional(14.0)),
+            (TextStyle::Body, FontId::proportional(16.0)),
+            (TextStyle::Button, FontId::proportional(16.0)),
+            (TextStyle::Heading, FontId::new(24.0, titoli.clone())),
+            (TextStyle::Monospace, FontId::monospace(15.0)),
+        ]
+        .into();
+        s.spacing.item_spacing = egui::vec2(10.0, 7.0);
+        s.spacing.interact_size.y = 30.0;
+        s.spacing.button_padding = egui::vec2(10.0, 5.0);
+        s.spacing.scroll = egui::style::ScrollStyle::solid();
+        s.spacing.scroll.bar_width = 9.0;
+        s.spacing.scroll.dormant_handle_opacity = 0.6;
         s.visuals.selection.bg_fill = Color32::from_rgb(0xc6, 0xda, 0xf3);
         s.visuals.selection.stroke = egui::Stroke::new(1.0, BLU);
         s.visuals.hyperlink_color = BLU;
@@ -529,8 +570,5 @@ fn imposta_stile(ctx: &egui::Context) {
         s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0xbf, 0xcb, 0xda));
         s.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, BLU);
         s.visuals.faint_bg_color = Color32::from_rgb(0xf1, 0xf5, 0xfa);
-        for (_, f) in s.text_styles.iter_mut() {
-            f.size *= 1.05;
-        }
     });
 }
