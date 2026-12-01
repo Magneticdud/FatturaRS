@@ -4,6 +4,7 @@ use chrono::{Datelike, NaiveDate};
 use egui::{Color32, RichText, Ui};
 use fattura_core::model::{ClasseIva, CodiceIva, MovimentoManuale, MovimentoPrimaNota, Pagamento, Rata};
 use fattura_core::tipi::Area;
+use fattura_core::TipoDoc;
 
 use crate::app::{App, Editor, Sezione};
 use crate::widgets::*;
@@ -634,9 +635,16 @@ pub fn analisi(app: &mut App, ui: &mut Ui) {
 pub fn impostazioni(app: &mut App, ui: &mut Ui) {
     titolo_sezione(ui, "Impostazioni");
     ui.horizontal_wrapped(|ui| {
-        for (i, n) in ["Azienda", "Opzioni fiscali", "Codici Iva", "Pagamenti", "Archivio"]
-            .iter()
-            .enumerate()
+        for (i, n) in [
+            "Azienda",
+            "Opzioni fiscali",
+            "Codici Iva",
+            "Pagamenti",
+            "Archivio",
+            "Tipi di documento",
+        ]
+        .iter()
+        .enumerate()
         {
             if ui
                 .add(egui::Button::selectable(
@@ -905,6 +913,37 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
             if let Some(i) = elimina {
                 app.arc.pagamenti.remove(i);
                 cambiato = true;
+            }
+        }
+        5 => {
+            let mut nascosti = app.tipi_nascosti.clone();
+            scheda(ui, |ui| {
+                ui.label("Togli la spunta ai tipi che vuoi nascondere.");
+                ui.label("Puoi consultare i documenti esistenti con «Mostra tipi nascosti» in Vendite e Acquisti.");
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    for (titolo, tipi) in [
+                        ("Vendite", TipoDoc::VENDITE.as_slice()),
+                        ("Acquisti", TipoDoc::ACQUISTI.as_slice()),
+                    ] {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(titolo).strong().color(BLU));
+                            for tipo in tipi {
+                                let mut visibile = !nascosti.contains(tipo);
+                                if ui.checkbox(&mut visibile, tipo.info().nome).changed() {
+                                    if visibile {
+                                        nascosti.remove(tipo);
+                                    } else {
+                                        nascosti.insert(*tipo);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+            if nascosti != app.tipi_nascosti {
+                app.imposta_tipi_nascosti(nascosti);
             }
         }
         _ => {

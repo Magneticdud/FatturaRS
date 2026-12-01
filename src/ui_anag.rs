@@ -1,7 +1,7 @@
 //! Clienti e fornitori: elenco e scheda.
 
 use egui::{RichText, Ui};
-use fattura_core::{Anagrafica, TipoAnagrafica};
+use fattura_core::{Anagrafica, TipoAnagrafica, TipoDoc};
 
 use crate::app::{App, Azione, Editor, StoricoCliente};
 use crate::widgets::*;
@@ -62,13 +62,9 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
                     }
                 }
             }
-            if pulsante(ui, "🗋 Nuovo documento") {
+            let tipo = if clienti { TipoDoc::I } else { TipoDoc::H };
+            if !app.tipi_nascosti.contains(&tipo) && pulsante(ui, "🗋 Nuovo documento") {
                 if let Some(a) = &sel {
-                    let tipo = if clienti {
-                        fattura_core::TipoDoc::I
-                    } else {
-                        fattura_core::TipoDoc::H
-                    };
                     let mut d = app.arc.nuovo_documento(tipo, app.oggi());
                     app.arc.imposta_cliente(&mut d, a.id);
                     app.editor = Editor::Documento(Box::new(d));
