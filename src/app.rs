@@ -1,5 +1,6 @@
 //! Stato dell'applicazione, barra di navigazione e salvataggio.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -106,6 +107,8 @@ pub struct App {
     pub sel_docs: Vec<u64>,
     pub tipo_vendite: TipoDoc,
     pub tipo_acquisti: TipoDoc,
+    pub tipi_nascosti: BTreeSet<TipoDoc>,
+    pub mostra_tipi_nascosti: bool,
     pub anno: i32,
     pub tutti_anni: bool,
     pub filtro_scad: u8,
@@ -139,6 +142,17 @@ impl App {
         imposta_stile(&cc.egui_ctx);
         let mut primo_avvio = false;
         let mut messaggio = None;
+        let tipi_nascosti = if screenshot.is_some() {
+            BTreeSet::new()
+        } else {
+            match sistema::leggi_tipi_nascosti(&sistema::cartella_dati()) {
+                Ok(tipi) => tipi,
+                Err(e) => {
+                    messaggio = Some((format!("Impossibile leggere i tipi di documento nascosti: {e}"), true));
+                    BTreeSet::new()
+                }
+            }
+        };
         let (arc, store, percorso): (Archivio, Option<SqliteStore>, Option<PathBuf>) =
             if screenshot.is_some() && percorso.is_none() {
                 // Le prove automatiche usano un archivio d'esempio in memoria: i dati veri non vengono toccati.
@@ -200,6 +214,8 @@ impl App {
             sel_docs: Vec::new(),
             tipo_vendite: TipoDoc::I,
             tipo_acquisti: TipoDoc::H,
+            tipi_nascosti,
+            mostra_tipi_nascosti: false,
             anno: chrono::Datelike::year(&oggi()),
             tutti_anni: screenshot.is_some(),
             filtro_scad: 0,
@@ -215,6 +231,17 @@ impl App {
 
     pub fn oggi(&self) -> chrono::NaiveDate {
         oggi()
+    }
+
+    pub fn imposta_tipi_nascosti(&mut self, tipi: BTreeSet<TipoDoc>) {
+        if self.screenshot.is_none() {
+            if let Err(e) = sistema::salva_tipi_nascosti(&sistema::cartella_dati(), &tipi) {
+                self.errore(format!("Impossibile salvare i tipi di documento nascosti: {e}"));
+                return;
+            }
+        }
+        self.tipi_nascosti = tipi;
+        self.mostra_tipi_nascosti = false;
     }
 
     /// Salva l'archivio dopo ogni modifica confermata.
@@ -284,6 +311,7 @@ impl App {
             self.sezione = s;
             self.cerca.clear();
             self.sel_docs.clear();
+            self.mostra_tipi_nascosti = false;
         }
     }
 
