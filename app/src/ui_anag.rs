@@ -3,13 +3,15 @@
 use egui::{RichText, Ui};
 use fattura_core::{Anagrafica, TipoAnagrafica};
 
-use crate::app::{App, Azione, Editor};
+use crate::app::{App, Azione, Editor, StoricoCliente};
 use crate::widgets::*;
 
 pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
-    if let Editor::Anagrafica(_) = &app.editor {
-        scheda_anagrafica(app, ui);
-        return;
+    match &app.editor {
+        Editor::Anagrafica(_) => return scheda_anagrafica(app, ui, clienti),
+        Editor::StoricoCliente(storico) => return documenti_cliente(app, ui, storico.id),
+        Editor::Documento(_) => return crate::ui_doc::scheda_documento(app, ui),
+        _ => {}
     }
     let nome = if clienti { "Clienti" } else { "Fornitori" };
     ui.horizontal(|ui| {
@@ -33,6 +35,11 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
             if pulsante(ui, "✏ Modifica") {
                 if let Some(a) = sel.clone() {
                     app.editor = Editor::Anagrafica(Box::new(a));
+                }
+            }
+            if clienti && pulsante(ui, "Documenti") {
+                if let Some(a) = &sel {
+                    app.editor = Editor::StoricoCliente(StoricoCliente { id: a.id, scheda: None });
                 }
             }
             if pulsante(ui, "🗑 Elimina") {
@@ -145,6 +152,74 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
     });
 }
 
+fn documenti_cliente(app: &mut App, ui: &mut Ui, id: u64) {
+    let Some(cliente) = app.arc.anagrafica(id) else {
+        app.editor = Editor::Nessuno;
+        return;
+    };
+    let mut indietro = false;
+    ui.horizontal(|ui| {
+        if pulsante(ui, "Indietro") {
+            indietro = true;
+        }
+        titolo_sezione(ui, "Documenti");
+    });
+    if indietro {
+        if let Editor::StoricoCliente(storico) = &mut app.editor {
+            app.editor = storico.scheda.take().map_or(Editor::Nessuno, Editor::Anagrafica);
+        }
+        return;
+    }
+    ui.label(RichText::new(&cliente.denominazione).strong());
+    ui.add_space(6.0);
+
+    let mut documenti: Vec<_> = app
+        .arc
+        .documenti
+        .iter()
+        .filter(|d| d.id_anagrafica == Some(id))
+        .collect();
+    documenti.sort_unstable_by_key(|d| std::cmp::Reverse((d.data, d.numero, d.id)));
+    let mut apri = None;
+    scheda(ui, |ui| {
+        if documenti.is_empty() {
+            ui.label(RichText::new("Nessun documento per questo cliente.").color(GRIGIO));
+            return;
+        }
+        egui::ScrollArea::vertical()
+            .id_salt(("documenti_cliente", id))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Grid::new("storico_cliente")
+                    .striped(true)
+                    .spacing([20.0, 4.0])
+                    .show(ui, |ui| {
+                        for titolo in ["Data", "Tipo", "Numero", "Totale", ""] {
+                            ui.label(RichText::new(titolo).strong().color(BLU));
+                        }
+                        ui.end_row();
+                        for d in documenti {
+                            ui.label(data_it(d.data));
+                            ui.label(d.tipo.info().nome);
+                            ui.label(d.numero_completo());
+                            ui.label(euro(app.arc.totali(d).tot_doc));
+                            if ui.push_id(d.id, |ui| pulsante(ui, "Apri")).inner {
+                                apri = Some(d.clone());
+                            }
+                            ui.end_row();
+                        }
+                    });
+            });
+    });
+    if let Some(d) = apri {
+        let editor = std::mem::replace(&mut app.editor, Editor::Documento(Box::new(d)));
+        app.doc_ui = Default::default();
+        if let Editor::StoricoCliente(storico) = editor {
+            app.doc_ui.storico_cliente = Some(storico);
+        }
+    }
+}
+
 fn esporta_csv(app: &mut App, clienti: bool) {
     let rows: Vec<Vec<String>> = app
         .arc
@@ -209,10 +284,11 @@ fn riga(ui: &mut Ui, etichetta: &str, s: &mut String, w: f32) {
     ui.end_row();
 }
 
-fn scheda_anagrafica(app: &mut App, ui: &mut Ui) {
+fn scheda_anagrafica(app: &mut App, ui: &mut Ui, clienti: bool) {
     let Editor::Anagrafica(a) = &mut app.editor else { return };
     let mut salva = false;
     let mut annulla = false;
+    let mut storico = false;
     let pagamenti: Vec<String> = app.arc.pagamenti.iter().map(|p| p.nome.clone()).collect();
     let iva: Vec<(String, String)> = app
         .arc
@@ -236,7 +312,20 @@ fn scheda_anagrafica(app: &mut App, ui: &mut Ui) {
         if pulsante(ui, "Annulla") {
             annulla = true;
         }
+        if clienti && a.id != 0 && pulsante(ui, "Documenti") {
+            storico = true;
+        }
     });
+    if storico {
+        let id = a.id;
+        if let Editor::Anagrafica(scheda) = std::mem::replace(&mut app.editor, Editor::Nessuno) {
+            app.editor = Editor::StoricoCliente(StoricoCliente {
+                id,
+                scheda: Some(scheda),
+            });
+        }
+        return;
+    }
     ui.add_space(6.0);
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.horizontal_top(|ui| {
@@ -354,5 +443,100 @@ fn scheda_anagrafica(app: &mut App, ui: &mut Ui) {
         app.info("Anagrafica salvata");
     } else if annulla {
         app.editor = Editor::Nessuno;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+    use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape};
+    use fattura_core::{Documento, TipoDoc};
+
+    fn fotogramma(app: &mut App, ctx: &egui::Context, eventi: Vec<Event>) -> Vec<(String, Pos2)> {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1366.0, 820.0))),
+            events: eventi,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| sezione(app, ui, true));
+        output.textures_delta.clear();
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                Shape::Text(t) => Some((t.galley.text().to_owned(), t.pos + t.galley.rect.center().to_vec2())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn premi(app: &mut App, ctx: &egui::Context, testo: &str) {
+        let pos = fotogramma(app, ctx, vec![])
+            .into_iter()
+            .find(|(t, _)| t == testo)
+            .unwrap_or_else(|| panic!("Pulsante non trovato: {testo}"))
+            .1;
+        fotogramma(app, ctx, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            fotogramma(
+                app,
+                ctx,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+    }
+
+    #[test]
+    fn storico_cliente_mostra_tutti_gli_anni_e_torna_alla_scheda() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, None, Some("non-salvato.png".into()), Some("clienti".into()));
+        app.arc = Default::default();
+        app.tutti_anni = false;
+        app.anno = 2026;
+        let cliente = app.arc.salva_anagrafica(Anagrafica {
+            denominazione: "Cliente di prova".into(),
+            ..Default::default()
+        });
+        let altro = app.arc.salva_anagrafica(Anagrafica {
+            denominazione: "Altro cliente".into(),
+            ..Default::default()
+        });
+        for (tipo, anno, id_anagrafica) in [
+            (TipoDoc::Q, 2023, cliente),
+            (TipoDoc::I, 2026, cliente),
+            (TipoDoc::D, 2026, altro),
+        ] {
+            let mut d = Documento::nuovo(tipo, NaiveDate::from_ymd_opt(anno, 1, 15).unwrap());
+            app.arc.imposta_cliente(&mut d, id_anagrafica);
+            app.arc.salva_documento(d);
+        }
+        app.sel_anag = Some(cliente);
+        premi(&mut app, &ctx, "Documenti");
+        let testi: Vec<_> = fotogramma(&mut app, &ctx, vec![]).into_iter().map(|(t, _)| t).collect();
+        let fattura = testi.iter().position(|t| t == "Fattura").unwrap();
+        let preventivo = testi.iter().position(|t| t == "Preventivo").unwrap();
+        assert!(fattura < preventivo);
+        assert_eq!(testi.iter().filter(|t| *t == "Apri").count(), 2);
+        premi(&mut app, &ctx, "Indietro");
+        premi(&mut app, &ctx, "✏ Modifica");
+        if let Editor::Anagrafica(a) = &mut app.editor {
+            a.note = "Modifica in corso".into();
+        } else {
+            panic!("Scheda cliente non aperta");
+        }
+        premi(&mut app, &ctx, "Documenti");
+        premi(&mut app, &ctx, "Apri");
+        assert!(matches!(&app.editor, Editor::Documento(d) if d.tipo == TipoDoc::I));
+        premi(&mut app, &ctx, "Annulla");
+        assert!(matches!(&app.editor, Editor::StoricoCliente(_)));
+        premi(&mut app, &ctx, "Indietro");
+        assert!(matches!(&app.editor, Editor::Anagrafica(a) if a.note == "Modifica in corso"));
     }
 }

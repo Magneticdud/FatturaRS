@@ -7,7 +7,7 @@ use fattura_core::calc::{importo_ivato_riga, importo_riga, parse_sconti};
 use fattura_core::tipi::Area;
 use fattura_core::{Documento, RiferimentoFe, RigaDoc, StatoOrdine, TipoDoc, TipoRiferimentoFe};
 
-use crate::app::{App, Azione, Editor};
+use crate::app::{App, Azione, Editor, StoricoCliente};
 use crate::widgets::*;
 
 #[derive(Default)]
@@ -16,6 +16,7 @@ pub struct StatoDoc {
     pub cerca_cliente: String,
     pub cerca_prodotto: String,
     pub riga_sel: Option<usize>,
+    pub storico_cliente: Option<StoricoCliente>,
 }
 
 pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
@@ -353,7 +354,7 @@ pub fn esporta_xml(app: &mut App, d: &Documento) {
     }
 }
 
-fn scheda_documento(app: &mut App, ui: &mut Ui) {
+pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
     let Editor::Documento(doc) = &mut app.editor else {
         return;
     };
@@ -821,7 +822,6 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
         let id = app.arc.salva_documento(d);
         app.salva();
         app.sel_docs = vec![id];
-        app.editor = Editor::Nessuno;
         app.info("Documento salvato");
         let saved = app.arc.documento(id).cloned().unwrap();
         if azione_stampa {
@@ -830,8 +830,13 @@ fn scheda_documento(app: &mut App, ui: &mut Ui) {
         if azione_xml {
             esporta_xml(app, &saved);
         }
-    } else if annulla {
-        app.editor = Editor::Nessuno;
+    }
+    if salva || annulla {
+        app.editor = app
+            .doc_ui
+            .storico_cliente
+            .take()
+            .map_or(Editor::Nessuno, Editor::StoricoCliente);
     }
 }
 

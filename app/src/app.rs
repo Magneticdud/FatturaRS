@@ -80,8 +80,14 @@ impl Sezione {
 pub enum Editor {
     Nessuno,
     Anagrafica(Box<Anagrafica>),
+    StoricoCliente(StoricoCliente),
     Articolo(Box<Articolo>),
     Documento(Box<Documento>),
+}
+
+pub struct StoricoCliente {
+    pub id: u64,
+    pub scheda: Option<Box<Anagrafica>>,
 }
 
 pub struct App {
@@ -309,6 +315,8 @@ impl App {
             if r.clicked() {
                 if matches!(self.editor, Editor::Nessuno) {
                     self.vai(s);
+                } else if matches!(self.editor, Editor::StoricoCliente(_)) {
+                    self.errore("Premi Indietro per chiudere lo storico prima di cambiare sezione");
                 } else {
                     self.errore("Chiudi la scheda aperta (Salva o Annulla) prima di cambiare sezione");
                 }

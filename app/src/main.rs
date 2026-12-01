@@ -16,6 +16,8 @@ mod widgets;
 
 use std::path::PathBuf;
 
+const NOME_CON_VERSIONE: &str = concat!("Fattura RS ", env!("CARGO_PKG_VERSION"));
+
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--importa-easyfatt") {
@@ -49,6 +51,11 @@ fn main() -> eframe::Result<()> {
             "--help" | "-h" => {
                 println!("Uso: fattura-desktop [archivio.sqlite] [--screenshot file.png] [--sezione home|vendite|clienti|prodotti|...]");
                 println!("     fattura-desktop --importa-easyfatt archivio.eft nuovo.sqlite --firebird <cartella Firebird 2.5> [--json tabelle.json]");
+                println!("     fattura-desktop --version");
+                return Ok(());
+            }
+            "--version" | "-V" => {
+                println!("{NOME_CON_VERSIONE}");
                 return Ok(());
             }
             s if !s.starts_with("--") => archivio = Some(PathBuf::from(s)),
@@ -58,7 +65,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Fattura RS - Gestionale fatturazione")
+        .with_title(NOME_CON_VERSIONE)
         .with_inner_size([1366.0, 820.0])
         .with_min_inner_size([960.0, 600.0])
         .with_app_id("fattura-rs");
