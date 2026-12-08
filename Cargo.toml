@@ -27,7 +27,7 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = "1"
 serde_json = "1"
 # importazione da Easyfatt: libreria Firebird caricata a runtime solo durante l'importazione
-rsfbclient = { version = "0.29", default-features = false, features = ["dynamic_loading"] }
+rsfbclient = { version = "0.30", default-features = false, features = ["dynamic_loading"] }
 
 [profile.release]
 opt-level = 2
