@@ -290,12 +290,16 @@ impl App {
     }
 
     /// Salva l'archivio dopo ogni modifica confermata.
-    pub fn salva(&mut self) {
+    /// Scrive le modifiche nell'archivio; `false` se non è riuscito (l'errore è già nel
+    /// messaggio e le modifiche restano da salvare).
+    pub fn salva(&mut self) -> bool {
         if let Some(st) = &self.store {
             if let Err(e) = st.salva(&mut self.arc) {
                 self.messaggio = Some((format!("Errore di salvataggio: {e}"), true));
+                return false;
             }
         }
+        true
     }
 
     pub fn info(&mut self, s: impl Into<String>) {
@@ -600,15 +604,11 @@ fn imposta_stile(ctx: &egui::Context) {
     let mut font = FontDefinitions::default();
     font.font_data.insert(
         "Cantarell".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Cantarell-Regular.otf"
-        ))),
+        Arc::new(FontData::from_static(crate::pdf::CANTARELL)),
     );
     font.font_data.insert(
         "Cantarell Bold".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Cantarell-Bold.otf"
-        ))),
+        Arc::new(FontData::from_static(crate::pdf::CANTARELL_GRASSETTO)),
     );
     let titoli = FontFamily::Name("Titoli".into());
     if let Some(proporzionali) = font.families.get_mut(&FontFamily::Proportional) {

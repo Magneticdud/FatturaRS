@@ -31,7 +31,8 @@ In teoria il programma può generare i file della fatturazione elettronica ma ci
 - Sconti a cascata, riepilogo Iva per aliquota, ritenuta d'acconto, cassa previdenziale, bollo virtuale e spese
 - Scadenze automatiche, scadenziario di incassi e pagamenti e prima nota con saldi
 - Magazzino con giacenze, impegni e movimenti manuali
-- Stampa HTML con salvataggio in PDF dal browser e fattura elettronica XML (FPR12/FPA12)
+- Esportazione diretta in PDF (anche di più documenti insieme), anteprima di stampa nel browser
+  e fattura elettronica XML (FPR12/FPA12)
 - Analisi del fatturato mensile, dei clienti e dei prodotti più venduti, con esportazione CSV
 
 ## Avvio rapido
@@ -100,6 +101,7 @@ usato come sorgente per rifare la conversione senza Firebird.
 | [`Cargo.toml`](Cargo.toml) | Workspace Cargo e pacchetto desktop `fattura-desktop` |
 | [`crates/fattura-core/`](crates/fattura-core/) | Modelli, calcoli, numerazione, scadenze, magazzino, FatturaPA e stampa HTML, senza dipendenze grafiche o di I/O |
 | [`src/`](src/) | Interfaccia desktop egui/eframe e lettura degli archivi Easyfatt |
+| [`src/pdf.rs`](src/pdf.rs) | Impaginazione A4 dei documenti in PDF (krilla, font Cantarell incorporato), a partire da `fattura_core::stampa::documento_stampa` |
 | [`src/db.rs`](src/db.rs) | Implementazione SQLite del trait `Store`. Scrive i record registrati in `Archivio::modifiche` in una sola transazione |
 | [`MECHANICS.md`](MECHANICS.md) | Regole di calcolo per tipi documento, sconti, Iva, scadenze e importazione |
 

@@ -29,6 +29,8 @@ serde_json = "1"
 tempfile = "3"
 # importazione da Easyfatt: libreria Firebird caricata a runtime solo durante l'importazione
 rsfbclient = { version = "0.30", default-features = false, features = ["dynamic_loading"] }
+krilla = { version = "0.8", default-features = false, features = ["simple-text"] }
+rustybuzz = "0.20"
 
 [profile.release]
 opt-level = 2

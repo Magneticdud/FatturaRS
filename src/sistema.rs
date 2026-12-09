@@ -101,11 +101,9 @@ pub fn apri_file(p: &Path) -> Result<(), String> {
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
-pub fn file_temporaneo(nome: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join("fattura-rs");
-    let _ = std::fs::create_dir_all(&dir);
-    let safe: String = nome
-        .chars()
+/// Nome di file valido su Linux e Windows: i caratteri non ammessi diventano `_`.
+pub fn nome_file_sicuro(nome: &str) -> String {
+    nome.chars()
         .map(|c| {
             if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' {
                 c
@@ -113,8 +111,13 @@ pub fn file_temporaneo(nome: &str) -> PathBuf {
                 '_'
             }
         })
-        .collect();
-    dir.join(safe)
+        .collect()
+}
+
+pub fn file_temporaneo(nome: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join("fattura-rs");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(nome_file_sicuro(nome))
 }
 
 #[cfg(test)]
