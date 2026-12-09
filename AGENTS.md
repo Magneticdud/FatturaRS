@@ -36,6 +36,9 @@ cargo run --release --bin fattura-desktop -- --importa-easyfatt archivio.eft nuo
   i record cambiati, in una transazione.
 - **`src/ui_*.rs`, `app.rs`, `widgets.rs`** sono solo interfaccia egui: niente regole di calcolo
   qui, vanno in `fattura-core`.
+- Stampa: cosa stampare e come formattarlo sta in `fattura-core/src/stampa.rs` (`documento_stampa`);
+  l'HTML (`stampa_html`) e il PDF (`src/pdf.rs`, solo impaginazione) partono entrambi da lì.
+  Una nuova voce stampata va aggiunta a `Stampa` e resa in tutti e due.
 - I modelli restano serializzabili (`serde`), servono per la futura API JSON / webapp.
 - Importazione Easyfatt: la lettura del `.eft` (Firebird, `rsfbclient`) sta solo in `src/easyfatt.rs`;
   la conversione in `fattura-core/src/easyfatt.rs`, testata con dati inventati (mai archivi veri nei test).

@@ -600,15 +600,11 @@ fn imposta_stile(ctx: &egui::Context) {
     let mut font = FontDefinitions::default();
     font.font_data.insert(
         "Cantarell".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Cantarell-Regular.otf"
-        ))),
+        Arc::new(FontData::from_static(crate::pdf::CANTARELL)),
     );
     font.font_data.insert(
         "Cantarell Bold".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../assets/fonts/Cantarell-Bold.otf"
-        ))),
+        Arc::new(FontData::from_static(crate::pdf::CANTARELL_GRASSETTO)),
     );
     let titoli = FontFamily::Name("Titoli".into());
     if let Some(proporzionali) = font.families.get_mut(&FontFamily::Proportional) {

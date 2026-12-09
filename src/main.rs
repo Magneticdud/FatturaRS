@@ -6,6 +6,7 @@
 mod app;
 mod db;
 mod easyfatt;
+mod pdf;
 mod sistema;
 mod ui_altro;
 mod ui_anag;

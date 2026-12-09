@@ -163,6 +163,17 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
             if pulsante(ui, "🖶 Stampa") {
                 stampa(app, &sel[0]);
             }
+        });
+        ui.add_enabled_ui(!sel.is_empty(), |ui| {
+            if ui
+                .button("📄 PDF")
+                .on_hover_text("Esporta in PDF i documenti selezionati")
+                .clicked()
+            {
+                esporta_pdf(app, &sel);
+            }
+        });
+        ui.add_enabled_ui(uno, |ui| {
             if tipo.is_fattura_elettronica() && pulsante(ui, "Crea XML") {
                 esporta_xml(app, &sel[0]);
             }
@@ -381,20 +392,75 @@ fn stato_doc(app: &App, d: &Documento) -> String {
     "Da pagare".into()
 }
 
-pub fn stampa(app: &mut App, d: &Documento) {
-    let html = fattura_core::stampa::documento_html(&app.arc, d);
-    let p = crate::sistema::file_temporaneo(&format!(
-        "{}_{}_{}.html",
+/// Nome del file di stampa: tipo, numero e data del documento («FT_12_20261121.pdf»).
+fn nome_file(d: &Documento, estensione: &str) -> String {
+    crate::sistema::nome_file_sicuro(&format!(
+        "{}_{}_{}.{estensione}",
         d.tipo.info().breve,
         d.numero_completo(),
         d.data.format("%Y%m%d")
-    ));
+    ))
+}
+
+pub fn stampa(app: &mut App, d: &Documento) {
+    let html = fattura_core::stampa::documento_html(&app.arc, d);
+    let p = crate::sistema::file_temporaneo(&nome_file(d, "html"));
     match std::fs::write(&p, html) {
         Ok(_) => match crate::sistema::apri_file(&p) {
             Ok(_) => app.info("Anteprima di stampa aperta nel browser (Ctrl+P per stampare o salvare in PDF)"),
             Err(e) => app.errore(format!("Impossibile aprire {}: {e}", p.display())),
         },
         Err(e) => app.errore(e.to_string()),
+    }
+}
+
+fn scrivi_pdf(app: &App, d: &Documento, p: &std::path::Path) -> Result<(), String> {
+    let pdf = crate::pdf::documento_pdf(&fattura_core::stampa::documento_stampa(&app.arc, d))?;
+    std::fs::write(p, pdf).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// Esporta in PDF: un documento con «Salva con nome», più documenti in una cartella
+/// (un file per documento, con lo stesso nome della stampa).
+pub fn esporta_pdf(app: &mut App, docs: &[Documento]) {
+    match docs {
+        [] => {}
+        [d] => {
+            let Some(p) = rfd::FileDialog::new()
+                .set_file_name(nome_file(d, "pdf"))
+                .add_filter("PDF", &["pdf"])
+                .save_file()
+            else {
+                return;
+            };
+            match scrivi_pdf(app, d, &p) {
+                Ok(_) => app.info(format!("PDF salvato: {}", p.display())),
+                Err(e) => app.errore(format!("PDF non creato: {e}")),
+            }
+        }
+        _ => {
+            let Some(cartella) = rfd::FileDialog::new()
+                .set_title("Cartella in cui salvare i PDF")
+                .pick_folder()
+            else {
+                return;
+            };
+            let mut errori = Vec::new();
+            for d in docs {
+                if let Err(e) = scrivi_pdf(app, d, &cartella.join(nome_file(d, "pdf"))) {
+                    errori.push(format!("{}: {e}", d.titolo()));
+                }
+            }
+            if errori.is_empty() {
+                app.info(format!("{} PDF salvati in {}", docs.len(), cartella.display()));
+            } else {
+                app.errore(format!(
+                    "{} PDF su {} non creati: {}",
+                    errori.len(),
+                    docs.len(),
+                    errori.join("; ")
+                ));
+            }
+        }
     }
 }
 
@@ -434,6 +500,7 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
     let mut salva = false;
     let mut annulla = false;
     let mut azione_stampa = false;
+    let mut azione_pdf = false;
     let mut azione_xml = false;
     let compatto = ui.available_width() < 900.0;
 
@@ -455,6 +522,10 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
         if pulsante(ui, "🖶 Salva e stampa") {
             salva = true;
             azione_stampa = true;
+        }
+        if pulsante(ui, "📄 Salva ed esporta PDF") {
+            salva = true;
+            azione_pdf = true;
         }
         if d.tipo.is_fattura_elettronica() && pulsante(ui, "📤 Salva e crea XML") {
             salva = true;
@@ -935,6 +1006,9 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
         let saved = app.arc.documento(id).cloned().unwrap();
         if azione_stampa {
             stampa(app, &saved);
+        }
+        if azione_pdf {
+            esporta_pdf(app, std::slice::from_ref(&saved));
         }
         if azione_xml {
             esporta_xml(app, &saved);
