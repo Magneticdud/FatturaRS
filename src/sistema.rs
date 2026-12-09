@@ -62,9 +62,17 @@ pub fn ricorda_archivio(p: &Path) {
     let _ = std::fs::write(cartella_dati().join("ultimo.txt"), p.display().to_string());
 }
 
+/// Legge i tipi di documento nascosti. Un file mancante vale come «nessun tipo nascosto»;
+/// gli altri errori vengono restituiti, così il chiamante non scambia un file illeggibile
+/// per una preferenza vuota (e non lo sovrascrive al primo salvataggio).
 pub fn leggi_tipi_nascosti(cartella: &Path) -> io::Result<BTreeSet<TipoDoc>> {
-    match std::fs::read_to_string(cartella.join("tipi-documento-nascosti.txt")) {
-        Ok(testo) => Ok(testo.chars().filter_map(TipoDoc::from_char).collect()),
+    // Letto come byte: i codici sono lettere ASCII, il resto (anche UTF-8 non valido) si ignora.
+    match std::fs::read(cartella.join("tipi-documento-nascosti.txt")) {
+        Ok(byte) => Ok(byte
+            .iter()
+            .filter(|b| b.is_ascii())
+            .filter_map(|&b| TipoDoc::from_char(b as char))
+            .collect()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeSet::new()),
         Err(e) => Err(e),
     }
@@ -125,5 +133,23 @@ mod tests {
 
         salva_tipi_nascosti(percorso, &BTreeSet::new()).unwrap();
         assert!(leggi_tipi_nascosti(percorso).unwrap().is_empty());
+    }
+
+    #[test]
+    fn tipi_nascosti_ignorano_byte_non_validi() {
+        let cartella = tempfile::tempdir().unwrap();
+        std::fs::write(cartella.path().join("tipi-documento-nascosti.txt"), b"G\xff\xfeH\n").unwrap();
+        assert_eq!(
+            leggi_tipi_nascosti(cartella.path()).unwrap(),
+            BTreeSet::from([TipoDoc::G, TipoDoc::H])
+        );
+    }
+
+    #[test]
+    fn tipi_nascosti_illeggibili_danno_errore() {
+        // Una cartella al posto del file: errore diverso da «file mancante».
+        let cartella = tempfile::tempdir().unwrap();
+        std::fs::create_dir(cartella.path().join("tipi-documento-nascosti.txt")).unwrap();
+        assert!(leggi_tipi_nascosti(cartella.path()).is_err());
     }
 }

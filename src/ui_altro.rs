@@ -916,8 +916,32 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
             }
         }
         5 => {
+            if let Some(errore) = app.tipi_nascosti_errore.clone() {
+                let mut azione = 0;
+                scheda(ui, |ui| {
+                    ui.label(RichText::new(errore).color(Color32::from_rgb(180, 40, 40)));
+                    ui.label("Le spunte restano bloccate per non perdere la scelta salvata.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Riprova a leggere").clicked() {
+                            azione = 1;
+                        }
+                        if ui.button("Azzera (mostra tutti i tipi)").clicked() {
+                            azione = 2;
+                        }
+                    });
+                });
+                match azione {
+                    1 => app.rileggi_tipi_nascosti(),
+                    2 => app.azzera_tipi_nascosti(),
+                    _ => {}
+                }
+            }
+            let bloccato = app.tipi_nascosti_errore.is_some();
             let mut nascosti = app.tipi_nascosti.clone();
             scheda(ui, |ui| {
+                if bloccato {
+                    ui.disable();
+                }
                 ui.label("Togli la spunta ai tipi che vuoi nascondere.");
                 ui.label("Puoi consultare i documenti esistenti con «Mostra tipi nascosti» in Vendite e Acquisti.");
                 ui.add_space(6.0);
