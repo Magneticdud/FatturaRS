@@ -480,9 +480,9 @@ impl App {
             let done = self.shot_done.clone();
             let ctx2 = ctx.clone();
             ctx.request_screenshot(move |img| {
-                let [w, h] = img.size;
+                let [w, h] = img.resolution();
                 let mut buf = Vec::with_capacity(w * h * 4);
-                for p in &img.pixels {
+                for p in img.pixels() {
                     buf.extend_from_slice(&p.to_srgba_unmultiplied());
                 }
                 let r = image::save_buffer(&path, &buf, w as u32, h as u32, image::ExtendedColorType::Rgba8)
@@ -630,7 +630,8 @@ fn imposta_stile(ctx: &egui::Context) {
         s.visuals.selection.bg_fill = Color32::from_rgb(0xc6, 0xda, 0xf3);
         s.visuals.selection.stroke = egui::Stroke::new(1.0, BLU);
         s.visuals.hyperlink_color = BLU;
-        s.visuals.striped = false;
+        s.visuals.grid.striped = false;
+        s.visuals.table.striped = false;
         s.visuals.extreme_bg_color = Color32::from_rgb(0xfc, 0xfd, 0xff);
         s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0xbf, 0xcb, 0xda));
         s.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, BLU);
