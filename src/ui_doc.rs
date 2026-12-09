@@ -25,18 +25,42 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         scheda_documento(app, ui);
         return;
     }
-    let tipi: &[TipoDoc] = if vendite { &TipoDoc::VENDITE } else { &TipoDoc::ACQUISTI };
-    let tipo = if vendite { app.tipo_vendite } else { app.tipo_acquisti };
+    let titolo = if vendite { "Vendite" } else { "Acquisti" };
+    let tipi_area = if vendite {
+        TipoDoc::VENDITE.as_slice()
+    } else {
+        TipoDoc::ACQUISTI.as_slice()
+    };
+    if tipi_area.iter().any(|t| app.tipi_nascosti.contains(t)) {
+        ui.checkbox(&mut app.mostra_tipi_nascosti, "Mostra tipi nascosti");
+    }
+    let tipi: Vec<_> = tipi_area
+        .iter()
+        .copied()
+        .filter(|t| app.mostra_tipi_nascosti || !app.tipi_nascosti.contains(t))
+        .collect();
+    let Some(&primo) = tipi.first() else {
+        app.sel_docs.clear();
+        titolo_sezione(ui, titolo);
+        ui.label("Tutti i tipi di documento di questa sezione sono nascosti.");
+        return;
+    };
+    let selezionato = if vendite { app.tipo_vendite } else { app.tipo_acquisti };
+    let tipo = if tipi.contains(&selezionato) {
+        selezionato
+    } else {
+        primo
+    };
 
     let mut scelto = tipo;
     let compatto = ui.available_width() < 920.0;
     if compatto {
         ui.horizontal_wrapped(|ui| {
-            titolo_sezione(ui, if vendite { "Vendite" } else { "Acquisti" });
+            titolo_sezione(ui, titolo);
             egui::ComboBox::from_id_salt("tipo_doc")
                 .selected_text(tipo.info().plurale)
                 .show_ui(ui, |ui| {
-                    for t in tipi {
+                    for t in &tipi {
                         ui.selectable_value(&mut scelto, *t, t.info().plurale);
                     }
                 });
@@ -60,7 +84,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 ui.label(RichText::new("Tipi di documento").strong().color(BLU));
                 ui.separator();
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    for t in tipi {
+                    for t in &tipi {
                         let n = app
                             .arc
                             .documenti
@@ -87,7 +111,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 });
             });
     }
-    if scelto != tipo {
+    if scelto != selezionato {
         if vendite {
             app.tipo_vendite = scelto;
         } else {
@@ -96,12 +120,13 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         app.sel_docs.clear();
     }
     let tipo = scelto;
+    let visibile = !app.tipi_nascosti.contains(&tipo);
     if !compatto {
         titolo_sezione(ui, tipo.info().plurale);
     }
 
     ui.horizontal_wrapped(|ui| {
-        if pulsante_primario(ui, "+ Nuovo") {
+        if visibile && pulsante_primario(ui, "+ Nuovo") {
             let d = app.arc.nuovo_documento(tipo, app.oggi());
             app.doc_ui = StatoDoc::default();
             app.editor = Editor::Documento(Box::new(d));
@@ -117,7 +142,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 app.doc_ui = StatoDoc::default();
                 app.editor = Editor::Documento(Box::new(sel[0].clone()));
             }
-            if pulsante(ui, "🗐 Duplica") {
+            if visibile && pulsante(ui, "🗐 Duplica") {
                 let mut d = sel[0].clone();
                 d.id = 0;
                 d.data = app.oggi();
@@ -152,14 +177,20 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
             }
         });
         ui.add_enabled_ui(!sel.is_empty(), |ui| {
-            let incl = tipo.info().includibile_in;
+            let incl: Vec<_> = tipo
+                .info()
+                .includibile_in
+                .iter()
+                .copied()
+                .filter(|t| !app.tipi_nascosti.contains(t))
+                .collect();
             if !incl.is_empty() {
                 ui.menu_button("Trasforma", |ui| {
                     for t in incl {
                         if ui.button(t.info().nome).clicked() {
                             let ids: Vec<u64> = sel.iter().map(|d| d.id).collect();
                             let today = app.oggi();
-                            match app.arc.includi_in(&ids, *t, today) {
+                            match app.arc.includi_in(&ids, t, today) {
                                 Ok(id) => {
                                     app.salva();
                                     let d = app.arc.documento(id).cloned().unwrap();
@@ -288,8 +319,10 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                             }
                         });
                     if righe.is_empty() {
-                        let testo = if app.cerca.is_empty() && app.tutti_anni {
+                        let testo = if visibile && app.cerca.is_empty() && app.tutti_anni {
                             "Nessun documento. Premi «Nuovo» per crearne uno."
+                        } else if app.cerca.is_empty() && app.tutti_anni {
+                            "Nessun documento."
                         } else {
                             "Nessun documento corrisponde ai filtri."
                         };
@@ -1149,4 +1182,64 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nascondere_tipi_filtra_le_liste_ma_lascia_consultare_i_documenti() {
+        for larghezza in [800.0, 1366.0] {
+            let ctx = egui::Context::default();
+            let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+            let mut app = App::new(&cc, None, Some("non-salvato.png".into()), None);
+            app.arc = Default::default();
+            let id = app.arc.salva_documento(Documento::nuovo(TipoDoc::I, app.oggi()));
+            app.tipi_nascosti.insert(TipoDoc::I);
+            app.sel_docs = vec![id];
+
+            let mostra_vendite = |app: &mut App| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(larghezza, 820.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| sezione(app, ui, true));
+                output.textures_delta.clear();
+                output
+                    .shapes
+                    .into_iter()
+                    .filter_map(|s| match s.shape {
+                        egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+
+            let testi = mostra_vendite(&mut app);
+            assert_eq!(app.tipo_vendite, TipoDoc::Q);
+            assert!(app.sel_docs.is_empty());
+            assert!(!testi.iter().any(|t| t == "Fatture"));
+
+            app.tipi_nascosti.extend(TipoDoc::VENDITE);
+            let testi = mostra_vendite(&mut app);
+            assert!(testi.iter().any(|t| t == "Mostra tipi nascosti"));
+            assert!(testi
+                .iter()
+                .any(|t| t == "Tutti i tipi di documento di questa sezione sono nascosti."));
+
+            app.mostra_tipi_nascosti = true;
+            app.tipo_vendite = TipoDoc::I;
+            let testi = mostra_vendite(&mut app);
+            assert!(testi.iter().any(|t| t == "Fatture"));
+            assert!(testi.iter().any(|t| t == "1 documenti"));
+            assert!(testi.iter().any(|t| t == "✏ Modifica"));
+            assert!(!testi
+                .iter()
+                .any(|t| t == "+ Nuovo" || t == "🗐 Duplica" || t == "Trasforma"));
+        }
+    }
 }

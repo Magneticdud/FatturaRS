@@ -1,6 +1,10 @@
 //! Funzioni legate al sistema operativo (percorsi, apertura file). Linux e Windows.
 
+use std::collections::BTreeSet;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+use fattura_core::TipoDoc;
 
 pub fn cartella_dati() -> PathBuf {
     #[cfg(windows)]
@@ -58,6 +62,23 @@ pub fn ricorda_archivio(p: &Path) {
     let _ = std::fs::write(cartella_dati().join("ultimo.txt"), p.display().to_string());
 }
 
+pub fn leggi_tipi_nascosti(cartella: &Path) -> io::Result<BTreeSet<TipoDoc>> {
+    match std::fs::read_to_string(cartella.join("tipi-documento-nascosti.txt")) {
+        Ok(testo) => Ok(testo.chars().filter_map(TipoDoc::from_char).collect()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        Err(e) => Err(e),
+    }
+}
+
+pub fn salva_tipi_nascosti(cartella: &Path, tipi: &BTreeSet<TipoDoc>) -> io::Result<()> {
+    std::fs::create_dir_all(cartella)?;
+    let mut file = tempfile::NamedTempFile::new_in(cartella)?;
+    let codici: String = tipi.iter().map(|t| t.info().codice).collect();
+    writeln!(file, "{codici}")?;
+    file.persist(cartella.join("tipi-documento-nascosti.txt"))?;
+    Ok(())
+}
+
 /// Apre un file con il programma predefinito (browser per l'HTML).
 pub fn apri_file(p: &Path) -> Result<(), String> {
     #[cfg(windows)]
@@ -86,4 +107,23 @@ pub fn file_temporaneo(nome: &str) -> PathBuf {
         })
         .collect();
     dir.join(safe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tipi_nascosti_si_salvano_e_si_possono_azzerare() {
+        let cartella = tempfile::tempdir().unwrap();
+        let percorso = cartella.path();
+        assert!(leggi_tipi_nascosti(percorso).unwrap().is_empty());
+
+        let scelti = BTreeSet::from([TipoDoc::G, TipoDoc::H]);
+        salva_tipi_nascosti(percorso, &scelti).unwrap();
+        assert_eq!(leggi_tipi_nascosti(percorso).unwrap(), scelti);
+
+        salva_tipi_nascosti(percorso, &BTreeSet::new()).unwrap();
+        assert!(leggi_tipi_nascosti(percorso).unwrap().is_empty());
+    }
 }
