@@ -210,6 +210,12 @@ fn riga(r: rsfbclient::Row) -> Riga {
                 SqlType::Integer(i) => Valore::Intero(i),
                 SqlType::Int128(i) => Valore::Numero(i as f64),
                 SqlType::Floating(f) => Valore::Numero(f),
+                // NUMERIC/DECIMAL con scala (gli importi di Easyfatt): da rsfbclient 0.30 arrivano
+                // come decimale esatto; passare dal testo dà il f64 più vicino al valore decimale.
+                SqlType::Decimal(d) => d.to_string().parse().map(Valore::Numero).unwrap_or(Valore::Nullo),
+                SqlType::TextBlob(s) => Valore::Testo(s),
+                // Easyfatt non usa array; i campi OCTETS sono trattati come i blob binari qui sotto.
+                SqlType::Array(_) => Valore::Nullo,
                 SqlType::Boolean(b) => Valore::Intero(b as i64),
                 SqlType::Timestamp(t) => {
                     if t.time() == chrono::NaiveTime::MIN {
@@ -219,10 +225,12 @@ fn riga(r: rsfbclient::Row) -> Riga {
                     }
                 }
                 // blob di testo (es. le rate dei pagamenti); quelli binari (logo) non servono
-                SqlType::Binary(b) => match b.iter().all(|x| *x >= 0x20 || matches!(x, b'\n' | b'\r' | b'\t')) {
-                    true => Valore::Testo(b.iter().map(|&x| win1252(x)).collect()),
-                    false => Valore::Nullo,
-                },
+                SqlType::Binary(b) | SqlType::Octets(b) => {
+                    match b.iter().all(|x| *x >= 0x20 || matches!(x, b'\n' | b'\r' | b'\t')) {
+                        true => Valore::Testo(b.iter().map(|&x| win1252(x)).collect()),
+                        false => Valore::Nullo,
+                    }
+                }
             };
             (c.name.to_string(), v)
         })

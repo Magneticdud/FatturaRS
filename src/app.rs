@@ -108,6 +108,9 @@ pub struct App {
     pub tipo_vendite: TipoDoc,
     pub tipo_acquisti: TipoDoc,
     pub tipi_nascosti: BTreeSet<TipoDoc>,
+    /// Errore di lettura della preferenza all'avvio: finché c'è, le spunte non vengono salvate
+    /// per non sovrascrivere la scelta precedente con un insieme vuoto.
+    pub tipi_nascosti_errore: Option<String>,
     pub mostra_tipi_nascosti: bool,
     pub anno: i32,
     pub tutti_anni: bool,
@@ -142,14 +145,15 @@ impl App {
         imposta_stile(&cc.egui_ctx);
         let mut primo_avvio = false;
         let mut messaggio = None;
-        let tipi_nascosti = if screenshot.is_some() {
-            BTreeSet::new()
+        let (tipi_nascosti, tipi_nascosti_errore) = if screenshot.is_some() {
+            (BTreeSet::new(), None)
         } else {
             match sistema::leggi_tipi_nascosti(&sistema::cartella_dati()) {
-                Ok(tipi) => tipi,
+                Ok(tipi) => (tipi, None),
                 Err(e) => {
-                    messaggio = Some((format!("Impossibile leggere i tipi di documento nascosti: {e}"), true));
-                    BTreeSet::new()
+                    let errore = format!("Impossibile leggere i tipi di documento nascosti: {e}");
+                    messaggio = Some((errore.clone(), true));
+                    (BTreeSet::new(), Some(errore))
                 }
             }
         };
@@ -215,6 +219,7 @@ impl App {
             tipo_vendite: TipoDoc::I,
             tipo_acquisti: TipoDoc::H,
             tipi_nascosti,
+            tipi_nascosti_errore,
             mostra_tipi_nascosti: false,
             anno: chrono::Datelike::year(&oggi()),
             tutti_anni: screenshot.is_some(),
@@ -234,14 +239,54 @@ impl App {
     }
 
     pub fn imposta_tipi_nascosti(&mut self, tipi: BTreeSet<TipoDoc>) {
+        if self.tipi_nascosti_errore.is_some() {
+            self.errore("La preferenza sui tipi nascosti non è stata letta: riprova o azzerala da Impostazioni.");
+            return;
+        }
+        self.scrivi_tipi_nascosti(tipi);
+    }
+
+    /// Rilegge la preferenza dal disco dopo un errore all'avvio.
+    pub fn rileggi_tipi_nascosti(&mut self) {
+        match sistema::leggi_tipi_nascosti(&sistema::cartella_dati()) {
+            Ok(tipi) => {
+                self.tipi_nascosti = tipi;
+                self.tipi_nascosti_errore = None;
+                self.info("Tipi di documento nascosti letti.");
+            }
+            Err(e) => {
+                let errore = format!("Impossibile leggere i tipi di documento nascosti: {e}");
+                self.tipi_nascosti_errore = Some(errore.clone());
+                self.errore(errore);
+            }
+        }
+    }
+
+    /// Azzeramento esplicito, chiesto dall'utente: sovrascrive la preferenza solo se è ancora
+    /// illeggibile. Se nel frattempo è tornata leggibile la carica, senza cancellarla.
+    pub fn azzera_tipi_nascosti(&mut self) {
+        if let Ok(tipi) = sistema::leggi_tipi_nascosti(&sistema::cartella_dati()) {
+            self.tipi_nascosti = tipi;
+            self.tipi_nascosti_errore = None;
+            self.info("La preferenza ora si legge: caricata senza azzerarla.");
+            return;
+        }
+        if self.scrivi_tipi_nascosti(BTreeSet::new()) {
+            self.tipi_nascosti_errore = None;
+            self.info("Tipi di documento nascosti azzerati.");
+        }
+    }
+
+    fn scrivi_tipi_nascosti(&mut self, tipi: BTreeSet<TipoDoc>) -> bool {
         if self.screenshot.is_none() {
             if let Err(e) = sistema::salva_tipi_nascosti(&sistema::cartella_dati(), &tipi) {
                 self.errore(format!("Impossibile salvare i tipi di documento nascosti: {e}"));
-                return;
+                return false;
             }
         }
         self.tipi_nascosti = tipi;
         self.mostra_tipi_nascosti = false;
+        true
     }
 
     /// Salva l'archivio dopo ogni modifica confermata.
@@ -443,9 +488,9 @@ impl App {
             let done = self.shot_done.clone();
             let ctx2 = ctx.clone();
             ctx.request_screenshot(move |img| {
-                let [w, h] = img.size;
+                let [w, h] = img.resolution();
                 let mut buf = Vec::with_capacity(w * h * 4);
-                for p in &img.pixels {
+                for p in img.pixels() {
                     buf.extend_from_slice(&p.to_srgba_unmultiplied());
                 }
                 let r = image::save_buffer(&path, &buf, w as u32, h as u32, image::ExtendedColorType::Rgba8)
@@ -593,7 +638,8 @@ fn imposta_stile(ctx: &egui::Context) {
         s.visuals.selection.bg_fill = Color32::from_rgb(0xc6, 0xda, 0xf3);
         s.visuals.selection.stroke = egui::Stroke::new(1.0, BLU);
         s.visuals.hyperlink_color = BLU;
-        s.visuals.striped = false;
+        s.visuals.grid.striped = false;
+        s.visuals.table.striped = false;
         s.visuals.extreme_bg_color = Color32::from_rgb(0xfc, 0xfd, 0xff);
         s.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::from_rgb(0xbf, 0xcb, 0xda));
         s.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, BLU);
