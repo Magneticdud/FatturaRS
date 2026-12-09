@@ -1,0 +1,81 @@
+# Pacchetti Linux (deb, rpm, pacman) con nfpm: vedi scripts/release.sh.
+# VERSIONE arriva dall'ambiente; il binario è quello di cargo zigbuild (glibc 2.35).
+name: fattura-rs
+arch: amd64
+platform: linux
+version: ${VERSIONE}
+version_schema: semver
+release: 1
+section: office
+priority: optional
+maintainer: Magneticdud <Magneticdud@users.noreply.github.com>
+description: |
+  Gestionale di fatturazione italiano con archivio SQLite locale.
+  Documenti di vendita e acquisto, FatturaPA, scadenze, magazzino,
+  stampa in PDF e importazione degli archivi Easyfatt.
+vendor: Fattura RS
+homepage: https://github.com/Magneticdud/FatturaRS
+license: AGPL-3.0-or-later
+
+contents:
+  - src: target/x86_64-unknown-linux-gnu/release/fattura-desktop
+    dst: /usr/bin/fattura-desktop
+    file_info:
+      mode: 0755
+  - src: assets/fattura-rs.desktop
+    dst: /usr/share/applications/fattura-rs.desktop
+  - src: assets/icona.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/fattura-rs.svg
+  - src: assets/icona.png
+    dst: /usr/share/icons/hicolor/256x256/apps/fattura-rs.png
+  - src: LICENSE
+    dst: /usr/share/licenses/fattura-rs/LICENSE
+  - src: assets/fonts/Cantarell-OFL.txt
+    dst: /usr/share/licenses/fattura-rs/Cantarell-OFL.txt
+
+# Le librerie grafiche sono caricate a runtime (dlopen): non compaiono in ldd.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.35)
+      - libxkbcommon0
+      - libwayland-client0 | libx11-6
+      - libvulkan1 | libegl1
+    recommends:
+      - libx11-6
+      - libxcursor1
+      - libxi6
+      - libxrandr2
+      - libdbus-1-3
+      - xdg-desktop-portal
+  rpm:
+    depends:
+      - glibc >= 2.35
+      - libxkbcommon
+    recommends:
+      - libwayland-client
+      - libX11
+      - libXcursor
+      - libXi
+      - libXrandr
+      - vulkan-loader
+      - mesa-libEGL
+      - dbus-libs
+      - xdg-desktop-portal
+  archlinux:
+    depends:
+      - glibc
+      - libxkbcommon
+    recommends:
+      - wayland
+      - libx11
+      - libxcursor
+      - libxi
+      - libxrandr
+      - vulkan-icd-loader
+      - libglvnd
+      - dbus
+      - xdg-desktop-portal
+
+archlinux:
+  packager: Magneticdud <Magneticdud@users.noreply.github.com>

@@ -56,6 +56,16 @@ cargo build --workspace --release
 Su Linux l'eseguibile è `target/release/fattura-desktop`. Su Windows serve la
 toolchain Rust MSVC e l'eseguibile è `target/release/fattura-desktop.exe`.
 
+### Pacchetti di release
+
+[`scripts/release.sh`](scripts/release.sh) prepara in `dist/<versione>/` l'archivio
+Linux (glibc 2.35), i pacchetti `.deb`, `.rpm` e `.pkg.tar.zst` (pacman), lo zip
+Windows (cross-compilato con mingw) e `SHA256SUMS.txt`. Servono `cargo-zigbuild`,
+`zig`, [`nfpm`](https://nfpm.goreleaser.com/), il target Rust `x86_64-pc-windows-gnu`
+con `x86_64-w64-mingw32-gcc` e `zip`. Lo script cerca zig e nfpm anche in
+`~/.cache/fattura-rs/strumenti`. La configurazione dei pacchetti è in
+[`packaging/nfpm.yaml`](packaging/nfpm.yaml).
+
 L'icona sorgente è in [`assets/icona.svg`](assets/icona.svg). Lo script
 [`scripts/genera-icone.sh`](scripts/genera-icone.sh) rigenera il PNG e l'ICO.
 Su Windows [`build.rs`](build.rs) incorpora l'icona nell'eseguibile. Su Linux,

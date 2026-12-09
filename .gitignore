@@ -3,3 +3,6 @@ target/
 
 *.lock
 !Cargo.lock
+
+# File di release (scripts/release.sh)
+dist/
