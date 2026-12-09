@@ -24,6 +24,7 @@ const MARGINE: f32 = 40.0;
 const UTILE: f32 = LARGHEZZA - 2.0 * MARGINE;
 /// Spazio in fondo alla pagina riservato al piè di pagina.
 const FONDO: f32 = ALTEZZA - MARGINE - 18.0;
+const PAGINA_UTILE: f32 = FONDO - MARGINE;
 
 const DIM: f32 = 9.0;
 const DIM_PICCOLA: f32 = 7.5;
@@ -106,6 +107,15 @@ enum Op {
 }
 
 impl Op {
+    /// Bordo inferiore dell'elemento (per il testo, la linea di base).
+    fn fondo(&self) -> f32 {
+        match self {
+            Op::Testo { y, .. } => *y,
+            Op::Riempi { y, a, .. } | Op::Cornice { y, a, .. } => y + a,
+            Op::Linea { y1, y2, .. } => y1.max(*y2),
+        }
+    }
+
     fn sposta(&mut self, dx: f32, dy: f32) {
         match self {
             Op::Testo { x, y, .. } | Op::Riempi { x, y, .. } | Op::Cornice { x, y, .. } => {
@@ -323,21 +333,44 @@ impl Impaginatore {
 
     /// Il blocco entra nello spazio rimasto in questa pagina?
     fn entra(&self, altezza: f32) -> bool {
-        self.y + altezza <= FONDO || self.y <= MARGINE
+        self.y + altezza <= FONDO
     }
 
-    /// Aggiunge il blocco sotto il contenuto attuale; se non c'è spazio va a pagina nuova.
+    /// Aggiunge il blocco sotto il contenuto attuale. Se non c'è spazio va a pagina nuova;
+    /// se non entrerebbe nemmeno in una pagina vuota, parte da qui e prosegue nelle pagine
+    /// successive (ogni elemento va nella pagina in cui cade il suo bordo inferiore).
     fn aggiungi(&mut self, b: Blocco) {
-        if !self.entra(b.altezza) {
+        if !self.entra(b.altezza) && b.altezza <= PAGINA_UTILE {
             self.nuova_pagina();
         }
-        let y = self.y;
-        let pagina = self.pagine.last_mut().unwrap();
-        for mut op in b.ops {
-            op.sposta(MARGINE, y);
-            pagina.push(op);
+        let inizio = self.pagine.len() - 1;
+        // tagli[k]: dove finisce, nelle coordinate del blocco, la k-esima pagina occupata
+        let mut tagli = vec![FONDO - self.y];
+        while *tagli.last().unwrap() < b.altezza {
+            tagli.push(tagli.last().unwrap() + PAGINA_UTILE);
         }
-        self.y += b.altezza;
+        let y0 = self.y;
+        for mut op in b.ops {
+            let k = tagli
+                .iter()
+                .position(|t| op.fondo() <= *t + 0.01)
+                .unwrap_or(tagli.len() - 1);
+            let dy = if k == 0 { y0 } else { MARGINE - tagli[k - 1] };
+            op.sposta(MARGINE, dy);
+            while self.pagine.len() <= inizio + k {
+                self.pagine.push(Vec::new());
+            }
+            self.pagine[inizio + k].push(op);
+        }
+        while self.pagine.len() < inizio + tagli.len() {
+            self.pagine.push(Vec::new());
+        }
+        let k = tagli.len() - 1;
+        self.y = if k == 0 {
+            y0 + b.altezza
+        } else {
+            MARGINE + b.altezza - tagli[k - 1]
+        };
     }
 
     fn spazio(&mut self, a: f32) {
@@ -512,12 +545,13 @@ fn impagina(s: &Stampa, m: &Misura) -> Vec<Vec<Op>> {
         .collect();
     // l'intestazione non resta da sola in fondo alla pagina
     let prima_riga = righe.first().map(|r| r.altezza).unwrap_or(0.0);
-    if !imp.entra(prima.altezza + prima_riga) {
+    if !imp.entra(prima.altezza + prima_riga) && prima.altezza + prima_riga <= PAGINA_UTILE {
         imp.nuova_pagina();
     }
     imp.aggiungi(prima);
     for r in righe {
-        if !imp.entra(r.altezza) {
+        // una riga più alta di una pagina prosegue da qui senza lasciare l'intestazione da sola
+        if !imp.entra(r.altezza) && r.altezza <= PAGINA_UTILE {
             imp.nuova_pagina();
             imp.aggiungi(testata_righe());
         }
@@ -802,6 +836,34 @@ mod tests {
         // una per pagina di righe, più quella del riepilogo Iva
         assert!(intestazioni >= pagine.len());
         assert!(testi(&pagine).contains(&format!("Pagina {0} di {0}", pagine.len()).as_str()));
+    }
+
+    #[test]
+    fn riga_piu_alta_di_una_pagina_prosegue_senza_uscire_dal_foglio() {
+        let (a, mut d) = esempio();
+        d.righe[0].descrizione = "parola ".repeat(3000);
+        let mut molte_scadenze = d.scadenze[0].clone();
+        molte_scadenze.importo = 1.0;
+        d.scadenze = vec![molte_scadenze; 90];
+        let pagine = impagina(&documento_stampa(&a, &d), &Misura::new());
+        assert!(pagine.len() >= 4, "pagine: {}", pagine.len());
+        for (i, p) in pagine.iter().enumerate() {
+            assert!(!p.is_empty());
+            for op in p {
+                let fondo = op.fondo();
+                // tutto dentro l'area utile, tranne il piè di pagina
+                assert!(fondo <= ALTEZZA - MARGINE + 4.0, "pagina {i}: {op:?}");
+                if let Op::Testo { y, testo, .. } = op {
+                    assert!(*y >= MARGINE, "pagina {i}: {testo}");
+                    if *y > FONDO + 0.01 {
+                        assert!(testo.starts_with("Pagina") || testo == &d.titolo(), "{testo}");
+                    }
+                }
+            }
+        }
+        let t = testi(&pagine);
+        assert!(t.contains(&"Totale documento"));
+        assert!(t.contains(&"IBAN: IT60 X054 2811 1010 0000 0123 456"));
     }
 
     #[test]

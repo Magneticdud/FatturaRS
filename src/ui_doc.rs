@@ -445,8 +445,18 @@ pub fn esporta_pdf(app: &mut App, docs: &[Documento]) {
                 return;
             };
             let mut errori = Vec::new();
+            let mut usati = std::collections::HashSet::new();
             for d in docs {
-                if let Err(e) = scrivi_pdf(app, d, &cartella.join(nome_file(d, "pdf"))) {
+                // nomi uguali nella stessa esportazione (sezionali che diventano uguali
+                // una volta tolti i caratteri non ammessi): suffisso _2, _3…
+                let base = nome_file(d, "pdf");
+                let mut nome = base.clone();
+                let mut n = 1;
+                while !usati.insert(nome.clone()) {
+                    n += 1;
+                    nome = format!("{}_{n}.pdf", base.trim_end_matches(".pdf"));
+                }
+                if let Err(e) = scrivi_pdf(app, d, &cartella.join(&nome)) {
                     errori.push(format!("{}: {e}", d.titolo()));
                 }
             }
