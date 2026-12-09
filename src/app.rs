@@ -262,10 +262,18 @@ impl App {
         }
     }
 
-    /// Azzeramento esplicito, chiesto dall'utente: sovrascrive la preferenza illeggibile.
+    /// Azzeramento esplicito, chiesto dall'utente: sovrascrive la preferenza solo se è ancora
+    /// illeggibile. Se nel frattempo è tornata leggibile la carica, senza cancellarla.
     pub fn azzera_tipi_nascosti(&mut self) {
+        if let Ok(tipi) = sistema::leggi_tipi_nascosti(&sistema::cartella_dati()) {
+            self.tipi_nascosti = tipi;
+            self.tipi_nascosti_errore = None;
+            self.info("La preferenza ora si legge: caricata senza azzerarla.");
+            return;
+        }
         if self.scrivi_tipi_nascosti(BTreeSet::new()) {
             self.tipi_nascosti_errore = None;
+            self.info("Tipi di documento nascosti azzerati.");
         }
     }
 
