@@ -568,9 +568,9 @@ fn impagina(s: &Stampa, m: &Misura) -> Vec<Vec<Op>> {
             ),
         })
         .collect();
-    // l'intestazione non resta da sola in fondo alla pagina
+    // l'intestazione non si divide tra due pagine e non resta da sola in fondo alla pagina
     let prima_riga = righe.first().map(|r| r.altezza).unwrap_or(0.0);
-    if !imp.entra(prima.altezza + prima_riga) && prima_riga <= utile_righe {
+    if !imp.entra(prima.altezza) || (!imp.entra(prima.altezza + prima_riga) && prima_riga <= utile_righe) {
         imp.nuova_pagina();
     }
     imp.prosegui(prima);
@@ -949,6 +949,43 @@ mod tests {
             n += 1;
         };
         assert!(alta > 1);
+    }
+
+    #[test]
+    fn intestazione_delle_righe_non_si_divide_tra_due_pagine() {
+        let (a, mut d) = esempio();
+        // prima riga più alta di una pagina: l'intestazione parte da dove capita
+        d.righe[0].descrizione = "parola ".repeat(600);
+        let base = documento_stampa(&a, &d);
+        let m = Misura::new();
+        // righe in più nell'intestazione (13 pt) e nella destinazione (9 pt) spostano
+        // l'intestazione delle righe verso il fondo della pagina, a passi diversi
+        for n in 0..3 * 64 {
+            let mut s = base.clone();
+            s.azienda_nome += &"\nazienda".repeat(n / 64);
+            s.destinazione.extend((0..n % 64).map(|i| format!("riga {i}")));
+            let pagine = impagina(&s, &m);
+            let mut trovate = 0;
+            for (i, p) in pagine.iter().enumerate() {
+                for op in p {
+                    let Op::Testo { y: y_t, testo, .. } = op else {
+                        continue;
+                    };
+                    if testo != "Q.tà" {
+                        continue;
+                    }
+                    trovate += 1;
+                    // lo sfondo dell'intestazione è nella stessa pagina, attorno al testo
+                    assert!(
+                        p.iter().any(|op| matches!(op,
+                            Op::Riempi { y, a, colore, .. }
+                                if *colore == SFONDO_INTESTAZIONE && *y < *y_t && *y_t <= y + a)),
+                        "n={n}: intestazione divisa a pagina {i}"
+                    );
+                }
+            }
+            assert!(trovate >= 1, "n={n}");
+        }
     }
 
     #[test]
