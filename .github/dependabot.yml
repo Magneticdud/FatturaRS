@@ -4,3 +4,10 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    groups:
+      # eframe dipende da una versione precisa di egui: vanno aggiornati insieme,
+      # altrimenti ogni PR da sola non compila (due egui diversi nel grafo).
+      egui:
+        patterns:
+          - "egui"
+          - "eframe"
