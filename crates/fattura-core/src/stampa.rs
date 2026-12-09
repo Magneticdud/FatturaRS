@@ -30,6 +30,13 @@ pub fn euro(x: f64) -> String {
     format!("{}{},{}", if neg { "-" } else { "" }, out, dec)
 }
 
+/// Importo che si toglie dal totale (ritenuta, Iva non dovuta): «-22,00». Se l'importo è
+/// negativo (righe in negativo) si aggiunge al totale e si stampa senza segno, mai «--».
+/// `round2` arrotonda in modo simmetrico, quindi `euro(-x)` è esatto quanto `euro(x)`.
+fn detrazione(x: f64) -> String {
+    euro(-x)
+}
+
 pub fn qta(x: f64) -> String {
     if (x - x.round()).abs() < 1e-9 {
         format!("{}", x.round() as i64)
@@ -215,7 +222,7 @@ pub fn documento_stampa(arc: &Archivio, d: &Documento) -> Stampa {
     if t.ritenuta != 0.0 {
         totali.push(VoceTotale::new(
             format!("Ritenuta d'acconto {}%", qta(d.perc_ritenuta)),
-            format!("-{}", euro(t.ritenuta)),
+            detrazione(t.ritenuta),
         ));
     }
     if t.iva_non_dovuta != 0.0 {
@@ -224,7 +231,7 @@ pub fn documento_stampa(arc: &Archivio, d: &Documento) -> Stampa {
         } else {
             "Iva in reverse charge / scissione pagamenti"
         };
-        totali.push(VoceTotale::new(etichetta, format!("-{}", euro(t.iva_non_dovuta))));
+        totali.push(VoceTotale::new(etichetta, detrazione(t.iva_non_dovuta)));
     }
     if t.ritenuta != 0.0 || t.iva_non_dovuta != 0.0 {
         totali.push(VoceTotale::evidenziato(
@@ -503,6 +510,30 @@ mod tests {
         assert!(html.contains("<tr class=tot><td>Netto a pagare</td>"));
         assert!(html.contains("<b>Rif. "));
         assert!(html.contains("Magazzino nord<br>Via Roma 1"));
+    }
+
+    #[test]
+    fn ritenuta_negativa_ha_un_solo_segno() {
+        let (a, mut d) = fattura_esempio();
+        for r in &mut d.righe {
+            r.ritenuta = true;
+            r.qta = -r.qta.abs();
+        }
+        d.ritenuta_attiva = true;
+        d.perc_ritenuta = 20.0;
+        let t = a.totali(&d);
+        assert!(t.ritenuta < 0.0);
+        let s = documento_stampa(&a, &d);
+        let rit = s
+            .totali
+            .iter()
+            .find(|v| v.etichetta == "Ritenuta d'acconto 20%")
+            .unwrap();
+        // la ritenuta negativa aumenta il netto: si stampa senza segno
+        assert_eq!(rit.importo, euro(t.ritenuta.abs()));
+        assert!(!rit.importo.starts_with('-'));
+        assert!(stampa_html(&s).contains(&format!("<td class=n>{}</td>", rit.importo)));
+        assert_eq!(detrazione(22.0), "-22,00");
     }
 
     #[test]

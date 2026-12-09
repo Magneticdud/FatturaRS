@@ -212,6 +212,23 @@ impl Misura {
         righe
     }
 
+    /// Il testo su una riga sola larga al massimo `max`, con «…» se va accorciato.
+    fn accorcia(&self, testo: &str, stile: Stile, max: f32) -> String {
+        let testo = testo.replace(['\n', '\r'], " ");
+        if self.larghezza(&testo, stile) <= max {
+            return testo;
+        }
+        let mut corto: String = testo;
+        while !corto.is_empty() {
+            corto.pop();
+            let prova = format!("{}…", corto.trim_end());
+            if self.larghezza(&prova, stile) <= max {
+                return prova;
+            }
+        }
+        String::new()
+    }
+
     /// Testo a capo in una colonna larga `l`.
     fn paragrafo(&self, testo: &str, stile: Stile, l: f32, allinea: Allinea) -> Blocco {
         let mut b = Blocco::default();
@@ -343,6 +360,12 @@ impl Impaginatore {
         if !self.entra(b.altezza) && b.altezza <= PAGINA_UTILE {
             self.nuova_pagina();
         }
+        self.prosegui(b);
+    }
+
+    /// Aggiunge il blocco a partire da qui, senza saltare a pagina nuova: quello che non
+    /// entra prosegue nelle pagine successive.
+    fn prosegui(&mut self, b: Blocco) {
         let inizio = self.pagine.len() - 1;
         // tagli[k]: dove finisce, nelle coordinate del blocco, la k-esima pagina occupata
         let mut tagli = vec![FONDO - self.y];
@@ -518,6 +541,8 @@ fn impagina(s: &Stampa, m: &Misura) -> Vec<Vec<Op>> {
     ];
     let testata_righe = || riga_tabella(m, &colonne, &intestazione, GRASSETTO, true);
     let prima = testata_righe();
+    // spazio per le righe in una pagina nuova, che comincia con l'intestazione
+    let utile_righe = PAGINA_UTILE - prima.altezza;
     let righe: Vec<Blocco> = s
         .righe
         .iter()
@@ -545,17 +570,18 @@ fn impagina(s: &Stampa, m: &Misura) -> Vec<Vec<Op>> {
         .collect();
     // l'intestazione non resta da sola in fondo alla pagina
     let prima_riga = righe.first().map(|r| r.altezza).unwrap_or(0.0);
-    if !imp.entra(prima.altezza + prima_riga) && prima.altezza + prima_riga <= PAGINA_UTILE {
+    if !imp.entra(prima.altezza + prima_riga) && prima_riga <= utile_righe {
         imp.nuova_pagina();
     }
-    imp.aggiungi(prima);
+    imp.prosegui(prima);
     for r in righe {
-        // una riga più alta di una pagina prosegue da qui senza lasciare l'intestazione da sola
-        if !imp.entra(r.altezza) && r.altezza <= PAGINA_UTILE {
+        // una riga che non entra nemmeno in una pagina nuova sotto l'intestazione prosegue
+        // da qui, così l'intestazione non resta mai da sola
+        if !imp.entra(r.altezza) && r.altezza <= utile_righe {
             imp.nuova_pagina();
-            imp.aggiungi(testata_righe());
+            imp.prosegui(testata_righe());
         }
-        imp.aggiungi(r);
+        imp.prosegui(r);
     }
 
     // piede: riepilogo Iva e pagamento a sinistra, totali a destra
@@ -671,9 +697,11 @@ fn impagina(s: &Stampa, m: &Misura) -> Vec<Vec<Op>> {
             spessore: 0.5,
             colore: RIGA,
         });
-        pagina.push(testo(MARGINE, y, PICCOLO, s.titolo.clone()));
         let n = format!("Pagina {} di {}", i + 1, totale);
         let w = m.larghezza(&n, PICCOLO);
+        // il titolo (intero nel corpo) qui si accorcia per non coprire il numero di pagina
+        let titolo = m.accorcia(&s.titolo, PICCOLO, UTILE - w - 12.0);
+        pagina.push(testo(MARGINE, y, PICCOLO, titolo));
         pagina.push(testo(LARGHEZZA - MARGINE - w, y, PICCOLO, n));
     }
     imp.pagine
@@ -864,6 +892,63 @@ mod tests {
         let t = testi(&pagine);
         assert!(t.contains(&"Totale documento"));
         assert!(t.contains(&"IBAN: IT60 X054 2811 1010 0000 0123 456"));
+    }
+
+    #[test]
+    fn titolo_lungo_nel_pie_di_pagina_non_copre_il_numero() {
+        let (a, mut d) = esempio();
+        d.sezionale = "/".to_string() + &"SEZIONALE".repeat(20);
+        let s = documento_stampa(&a, &d);
+        let m = Misura::new();
+        let pagine = impagina(&s, &m);
+        let pie: Vec<_> = pagine[0]
+            .iter()
+            .filter_map(|op| match op {
+                Op::Testo { x, y, testo, .. } if *y > FONDO => Some((*x, testo.as_str())),
+                _ => None,
+            })
+            .collect();
+        let (x_tit, tit) = pie.iter().find(|(_, t)| !t.starts_with("Pagina")).unwrap();
+        let (x_num, _) = pie.iter().find(|(_, t)| t.starts_with("Pagina")).unwrap();
+        assert!(tit.ends_with('…'), "{tit}");
+        assert!(x_tit + m.larghezza(tit, PICCOLO) < *x_num);
+        // nel corpo il titolo resta intero (a capo)
+        assert!(testi(&pagine).concat().contains(&"SEZIONALE".repeat(3)));
+    }
+
+    #[test]
+    fn riga_alta_quasi_una_pagina_non_lascia_l_intestazione_da_sola() {
+        let (a, mut d) = esempio();
+        let m = Misura::new();
+        // descrizioni sempre più lunghe, fino a passare per le righe che entrano in una
+        // pagina solo senza intestazione
+        let mut n = 1;
+        let alta = loop {
+            d.righe[0].descrizione = "parola ".repeat(n * 3);
+            let pagine = impagina(&documento_stampa(&a, &d), &m);
+            // sotto ogni intestazione delle righe, nella stessa pagina, c'è contenuto
+            for (i, p) in pagine.iter().enumerate() {
+                for op in p {
+                    let Op::Testo { y: y_int, testo, .. } = op else {
+                        continue;
+                    };
+                    if testo != "Q.tà" {
+                        continue;
+                    }
+                    assert!(
+                        p.iter()
+                            .any(|op| matches!(op, Op::Testo { y, .. } if *y > y_int + 1.0 && *y <= FONDO)),
+                        "n={n}: intestazione da sola a pagina {i}"
+                    );
+                }
+            }
+            // si prosegue finché la riga non supera una pagina intera
+            if pagine.len() >= 4 {
+                break n;
+            }
+            n += 1;
+        };
+        assert!(alta > 1);
     }
 
     #[test]

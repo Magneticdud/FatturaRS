@@ -414,9 +414,35 @@ pub fn stampa(app: &mut App, d: &Documento) {
     }
 }
 
-fn scrivi_pdf(app: &App, d: &Documento, p: &std::path::Path) -> Result<(), String> {
-    let pdf = crate::pdf::documento_pdf(&fattura_core::stampa::documento_stampa(&app.arc, d))?;
-    std::fs::write(p, pdf).map_err(|e| format!("{}: {e}", p.display()))
+fn crea_pdf(app: &App, d: &Documento) -> Result<Vec<u8>, String> {
+    crate::pdf::documento_pdf(&fattura_core::stampa::documento_stampa(&app.arc, d))
+}
+
+/// Scrive il PDF in `cartella` senza sovrascrivere niente: se il nome è già preso (da un file
+/// che c'era già o da uno di questa esportazione, anche solo per maiuscole/minuscole su
+/// filesystem che non le distinguono) prova `nome_2.pdf`, `nome_3.pdf`…
+fn scrivi_pdf_nuovo(cartella: &std::path::Path, base: &str, pdf: &[u8]) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let radice = base.trim_end_matches(".pdf");
+    for n in 1.. {
+        let nome = if n == 1 {
+            base.to_string()
+        } else {
+            format!("{radice}_{n}.pdf")
+        };
+        let p = cartella.join(nome);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            Ok(mut f) => {
+                return f.write_all(pdf).map(|_| p.clone()).map_err(|e| {
+                    let _ = std::fs::remove_file(&p);
+                    format!("{}: {e}", p.display())
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        }
+    }
+    unreachable!()
 }
 
 /// Esporta in PDF: un documento con «Salva con nome», più documenti in una cartella
@@ -432,7 +458,10 @@ pub fn esporta_pdf(app: &mut App, docs: &[Documento]) {
             else {
                 return;
             };
-            match scrivi_pdf(app, d, &p) {
+            // il percorso l'ha scelto l'utente con «Salva con nome», che chiede già se sovrascrivere
+            let scritto =
+                crea_pdf(app, d).and_then(|pdf| std::fs::write(&p, pdf).map_err(|e| format!("{}: {e}", p.display())));
+            match scritto {
                 Ok(_) => app.info(format!("PDF salvato: {}", p.display())),
                 Err(e) => app.errore(format!("PDF non creato: {e}")),
             }
@@ -445,23 +474,15 @@ pub fn esporta_pdf(app: &mut App, docs: &[Documento]) {
                 return;
             };
             let mut errori = Vec::new();
-            let mut usati = std::collections::HashSet::new();
+            let mut creati = 0;
             for d in docs {
-                // nomi uguali nella stessa esportazione (sezionali che diventano uguali
-                // una volta tolti i caratteri non ammessi): suffisso _2, _3…
-                let base = nome_file(d, "pdf");
-                let mut nome = base.clone();
-                let mut n = 1;
-                while !usati.insert(nome.clone()) {
-                    n += 1;
-                    nome = format!("{}_{n}.pdf", base.trim_end_matches(".pdf"));
-                }
-                if let Err(e) = scrivi_pdf(app, d, &cartella.join(&nome)) {
-                    errori.push(format!("{}: {e}", d.titolo()));
+                match crea_pdf(app, d).and_then(|pdf| scrivi_pdf_nuovo(&cartella, &nome_file(d, "pdf"), &pdf)) {
+                    Ok(_) => creati += 1,
+                    Err(e) => errori.push(format!("{}: {e}", d.titolo())),
                 }
             }
             if errori.is_empty() {
-                app.info(format!("{} PDF salvati in {}", docs.len(), cartella.display()));
+                app.info(format!("{creati} PDF salvati in {}", cartella.display()));
             } else {
                 app.errore(format!(
                     "{} PDF su {} non creati: {}",
@@ -1010,10 +1031,15 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
             r.sconti = parse_sconti(&r.sconti).map(|x| x.1).unwrap_or_default();
         }
         let id = app.arc.salva_documento(d);
-        app.salva();
         app.sel_docs = vec![id];
-        app.info("Documento salvato");
         let saved = app.arc.documento(id).cloned().unwrap();
+        if !app.salva() {
+            // la scheda resta aperta per riprovare; con l'id assegnato, così un nuovo
+            // documento non viene duplicato al secondo tentativo
+            app.editor = Editor::Documento(Box::new(saved));
+            return;
+        }
+        app.info("Documento salvato");
         if azione_stampa {
             stampa(app, &saved);
         }
@@ -1271,6 +1297,21 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn esportazione_in_cartella_non_sovrascrive() {
+        let dir = std::env::temp_dir().join(format!("fattura-rs-pdf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("FT_1_20261121.pdf"), b"vecchio").unwrap();
+        let p = scrivi_pdf_nuovo(&dir, "FT_1_20261121.pdf", b"nuovo").unwrap();
+        assert_eq!(p, dir.join("FT_1_20261121_2.pdf"));
+        let p = scrivi_pdf_nuovo(&dir, "FT_1_20261121.pdf", b"altro").unwrap();
+        assert_eq!(p, dir.join("FT_1_20261121_3.pdf"));
+        assert_eq!(std::fs::read(dir.join("FT_1_20261121.pdf")).unwrap(), b"vecchio");
+        assert_eq!(std::fs::read(dir.join("FT_1_20261121_2.pdf")).unwrap(), b"nuovo");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn nascondere_tipi_filtra_le_liste_ma_lascia_consultare_i_documenti() {
