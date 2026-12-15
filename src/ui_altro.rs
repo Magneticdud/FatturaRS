@@ -3,13 +3,19 @@
 use chrono::{Datelike, NaiveDate};
 use egui::{Color32, RichText, Ui};
 use fattura_core::model::{ClasseIva, CodiceIva, MovimentoManuale, MovimentoPrimaNota, Pagamento, Rata};
-use fattura_core::tipi::Area;
 use fattura_core::TipoDoc;
 
 use crate::app::{App, Editor, Sezione};
 use crate::widgets::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RicercaHome {
+    Clienti,
+    Documenti,
+}
+
 pub struct StatoAltro {
+    pub ricerca_home: Option<RicercaHome>,
     pub mov_art: Option<u64>,
     pub mov_qta: f64,
     pub mov_carico: bool,
@@ -30,6 +36,7 @@ impl Default for StatoAltro {
     fn default() -> Self {
         let oggi = chrono::Local::now().date_naive();
         Self {
+            ricerca_home: None,
             mov_art: None,
             mov_qta: 1.0,
             mov_carico: true,
@@ -64,9 +71,164 @@ fn card(ui: &mut Ui, titolo: &str, valore: String, colore: Color32) {
 }
 
 pub fn home(app: &mut App, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        let titolo = if app.arc.azienda.nome.is_empty() {
+            "Home"
+        } else {
+            &app.arc.azienda.nome
+        };
+        titolo_sezione(ui, titolo);
+        if pulsante(ui, "Riepilogo") {
+            app.vai(Sezione::Riepilogo);
+        }
+    });
+    if app.sezione != Sezione::Home {
+        return;
+    }
+    ui.label(RichText::new(data_it(app.oggi())).color(GRIGIO));
+    ui.add_space(12.0);
+
+    if !app.archivio_disponibile() {
+        ui.label("Apri un archivio per creare e consultare i documenti.");
+        if pulsante_primario(ui, "Apri archivio…") {
+            app.seleziona_archivio();
+        }
+        return;
+    }
+
+    let mut cerca = None;
+    ui.horizontal_wrapped(|ui| {
+        for (titolo, tipo) in [("Nuova fattura", TipoDoc::I), ("Nuovo preventivo", TipoDoc::Q)] {
+            let visibile = !app.tipi_nascosti.contains(&tipo);
+            ui.add_enabled_ui(visibile, |ui| {
+                if pulsante_primario(ui, titolo) {
+                    let d = app.arc.nuovo_documento(tipo, app.oggi());
+                    app.apri_documento(d);
+                }
+            })
+            .response
+            .on_disabled_hover_text("Tipo di documento nascosto nelle impostazioni");
+        }
+        for (titolo, ricerca) in [
+            ("Cerca cliente", RicercaHome::Clienti),
+            ("Cerca documento", RicercaHome::Documenti),
+        ] {
+            if pulsante(ui, titolo) {
+                cerca = Some(ricerca);
+            }
+        }
+    });
+    if let Some(ricerca) = cerca {
+        if app.stato.ricerca_home != Some(ricerca) {
+            app.cerca.clear();
+        }
+        app.stato.ricerca_home = Some(ricerca);
+    }
+    if let Some(ricerca) = app.stato.ricerca_home {
+        ui.add_space(8.0);
+        ricerca_home(app, ui, ricerca, cerca.is_some());
+    }
+}
+
+fn ricerca_home(app: &mut App, ui: &mut Ui, ricerca: RicercaHome, focus: bool) {
+    scheda(ui, |ui| {
+        let suggerimento = match ricerca {
+            RicercaHome::Clienti => "Cerca per nome, codice, città…",
+            RicercaHome::Documenti => "Cerca per cliente o numero…",
+        };
+        let chiudi = ui
+            .horizontal_wrapped(|ui| {
+                let campo = ui.add(
+                    egui::TextEdit::singleline(&mut app.cerca)
+                        .hint_text(suggerimento)
+                        .desired_width(300.0),
+                );
+                if focus {
+                    campo.request_focus();
+                }
+                pulsante(ui, "Chiudi ricerca")
+            })
+            .inner;
+        if chiudi {
+            app.cerca.clear();
+            app.stato.ricerca_home = None;
+            return;
+        }
+        if app.cerca.trim().is_empty() {
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| match ricerca {
+            RicercaHome::Clienti => {
+                let cerca = app.cerca.trim();
+                let mut risultati = app
+                    .arc
+                    .anagrafiche
+                    .iter()
+                    .filter(|a| a.tipo.is_cliente() && crate::ui_anag::corrisponde_ricerca(a, cerca))
+                    .peekable();
+                if risultati.peek().is_none() {
+                    ui.label("Nessun cliente trovato.");
+                }
+                for a in risultati {
+                    let apri = ui
+                        .horizontal_wrapped(|ui| {
+                            let apri = ui.link(&a.denominazione).clicked();
+                            ui.label(&a.citta);
+                            apri
+                        })
+                        .inner;
+                    if apri {
+                        let a = a.clone();
+                        app.vai(Sezione::Clienti);
+                        app.sel_anag = Some(a.id);
+                        app.editor = Editor::Anagrafica(Box::new(a));
+                        break;
+                    }
+                }
+            }
+            RicercaHome::Documenti => {
+                let cerca = app.cerca.trim();
+                let mut risultati: Vec<_> = app
+                    .arc
+                    .documenti
+                    .iter()
+                    .filter(|d| !app.tipi_nascosti.contains(&d.tipo) && crate::ui_doc::corrisponde_ricerca(d, cerca))
+                    .collect();
+                risultati.sort_by(|a, b| b.data.cmp(&a.data).then(b.id.cmp(&a.id)));
+                if risultati.is_empty() {
+                    ui.label("Nessun documento trovato.");
+                }
+                for d in risultati {
+                    let apri = ui
+                        .horizontal_wrapped(|ui| {
+                            let apri = ui.link(d.titolo()).clicked();
+                            ui.label(data_it(d.data));
+                            ui.label(&d.cliente.denominazione);
+                            apri
+                        })
+                        .inner;
+                    if apri {
+                        app.apri_documento(d.clone());
+                        break;
+                    }
+                }
+            }
+        });
+    });
+}
+
+pub fn riepilogo(app: &mut App, ui: &mut Ui) {
     let oggi = app.oggi();
     let anno = oggi.year();
-    titolo_sezione(ui, &format!("Benvenuto in {}", app.arc.azienda.nome));
+    ui.horizontal_wrapped(|ui| {
+        titolo_sezione(ui, "Riepilogo");
+        if pulsante(ui, "Home operativa") {
+            app.vai(Sezione::Home);
+        }
+    });
+    if app.sezione != Sezione::Riepilogo {
+        return;
+    }
     ui.label(RichText::new(format!("Oggi è {}", data_it(oggi))).color(GRIGIO));
     ui.add_space(10.0);
     let fatt: f64 = app.arc.fatturato_mensile(anno).iter().sum();
@@ -127,19 +289,7 @@ pub fn home(app: &mut App, ui: &mut Ui) {
                     ui.label(RichText::new("Nessun documento: vai in Vendite e premi Nuovo.").color(GRIGIO));
                 }
                 if let Some(d) = apri {
-                    let s = if d.tipo.info().area == Area::Vendite {
-                        Sezione::Vendite
-                    } else {
-                        Sezione::Acquisti
-                    };
-                    if s == Sezione::Vendite {
-                        app.tipo_vendite = d.tipo;
-                    } else {
-                        app.tipo_acquisti = d.tipo;
-                    }
-                    app.vai(s);
-                    app.doc_ui = Default::default();
-                    app.editor = Editor::Documento(Box::new(d));
+                    app.apri_documento(d);
                 }
             });
             scheda(ui, |ui| {
@@ -642,6 +792,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
             "Pagamenti",
             "Archivio",
             "Tipi di documento",
+            "Home",
         ]
         .iter()
         .enumerate()
@@ -970,6 +1121,19 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 app.imposta_tipi_nascosti(nascosti);
             }
         }
+        6 => {
+            scheda(ui, |ui| {
+                ui.label(RichText::new("Vista all’avvio").strong().color(BLU));
+                let mut riepilogo = app.riepilogo_all_avvio;
+                ui.horizontal_wrapped(|ui| {
+                    ui.radio_value(&mut riepilogo, false, "Home operativa");
+                    ui.radio_value(&mut riepilogo, true, "Riepilogo");
+                });
+                if riepilogo != app.riepilogo_all_avvio {
+                    app.imposta_riepilogo_all_avvio(riepilogo);
+                }
+            });
+        }
         _ => {
             scheda(ui, |ui| {
                 ui.label(RichText::new("Archivio in uso").strong().color(BLU));
@@ -1003,9 +1167,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if pulsante(ui, "📂 Apri archivio...") {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Archivio", &["sqlite"]).pick_file() {
-                            app.apri_archivio(p);
-                        }
+                        app.seleziona_archivio();
                     }
                     if pulsante(ui, "🗋 Nuovo archivio vuoto...") {
                         if let Some(p) = rfd::FileDialog::new().set_file_name("archivio.sqlite").save_file() {
@@ -1057,5 +1219,70 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
     }
     if cambiato {
         app.salva();
+    }
+}
+
+#[cfg(test)]
+mod tests_home {
+    use super::*;
+    use fattura_core::{Anagrafica, Documento};
+
+    #[test]
+    fn home_mostra_i_dati_dei_documenti_solo_dopo_una_ricerca() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, None, Some("non-salvato.png".into()), Some("home".into()));
+        app.arc = Default::default();
+        let cliente = "Cliente riservato";
+        let id = app.arc.salva_anagrafica(Anagrafica {
+            denominazione: cliente.into(),
+            ..Default::default()
+        });
+        let mut d = Documento::nuovo(TipoDoc::Q, NaiveDate::from_ymd_opt(2023, 1, 15).unwrap());
+        app.arc.imposta_cliente(&mut d, id);
+        app.arc.salva_documento(d);
+
+        let testi = |app: &mut App| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| match app.sezione {
+                Sezione::Home => home(app, ui),
+                Sezione::Riepilogo => riepilogo(app, ui),
+                _ => panic!("Vista inattesa"),
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|s| match s.shape {
+                    egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let iniziale = testi(&mut app);
+        assert!(iniziale.iter().any(|t| t == "Nuovo preventivo"));
+        assert!(!iniziale.iter().any(|t| t == cliente || t.starts_with("Fatturato")));
+
+        app.stato.ricerca_home = Some(RicercaHome::Documenti);
+        assert!(!testi(&mut app).iter().any(|t| t == cliente));
+        app.cerca = "riservato".into();
+        assert!(testi(&mut app).iter().any(|t| t == cliente));
+
+        app.vai(Sezione::Riepilogo);
+        assert!(testi(&mut app).iter().any(|t| t.starts_with("Fatturato")));
+        app.info("PDF salvato: preventivo.pdf");
+        app.vai(Sezione::Home);
+        assert!(app.messaggio.is_none());
+        assert!(app.cerca.is_empty());
+        assert!(app.stato.ricerca_home.is_none());
+        assert!(!testi(&mut app).iter().any(|t| t == cliente));
+
+        app.tutti_anni = false;
+        app.anno = 2026;
+        app.apri_documento(app.arc.documenti[0].clone());
+        assert_eq!(app.anno, 2023);
     }
 }

@@ -7,7 +7,7 @@ use fattura_core::calc::{importo_ivato_riga, importo_riga, parse_sconti};
 use fattura_core::tipi::Area;
 use fattura_core::{Documento, RiferimentoFe, RigaDoc, StatoOrdine, TipoDoc, TipoRiferimentoFe};
 
-use crate::app::{App, Azione, Editor, StoricoCliente};
+use crate::app::{App, Azione, Editor, Sezione, StoricoCliente};
 use crate::widgets::*;
 
 #[derive(Default)]
@@ -18,6 +18,13 @@ pub struct StatoDoc {
     pub riga_sel: Option<usize>,
     pub storico_cliente: Option<StoricoCliente>,
     mostra_totali: bool,
+}
+
+pub fn corrisponde_ricerca(d: &Documento, cerca: &str) -> bool {
+    contiene(
+        &format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note),
+        cerca,
+    )
 }
 
 pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
@@ -121,15 +128,15 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
     }
     let tipo = scelto;
     let visibile = !app.tipi_nascosti.contains(&tipo);
+    let puo_creare = app.archivio_disponibile() && visibile;
     if !compatto {
         titolo_sezione(ui, tipo.info().plurale);
     }
 
     ui.horizontal_wrapped(|ui| {
-        if visibile && pulsante_primario(ui, "+ Nuovo") {
+        if puo_creare && pulsante_primario(ui, "+ Nuovo") {
             let d = app.arc.nuovo_documento(tipo, app.oggi());
-            app.doc_ui = StatoDoc::default();
-            app.editor = Editor::Documento(Box::new(d));
+            app.apri_documento(d);
         }
         let sel: Vec<Documento> = app
             .sel_docs
@@ -142,7 +149,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 app.doc_ui = StatoDoc::default();
                 app.editor = Editor::Documento(Box::new(sel[0].clone()));
             }
-            if visibile && pulsante(ui, "🗐 Duplica") {
+            if puo_creare && pulsante(ui, "🗐 Duplica") {
                 let mut d = sel[0].clone();
                 d.id = 0;
                 d.data = app.oggi();
@@ -187,7 +194,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
                 ));
             }
         });
-        ui.add_enabled_ui(!sel.is_empty(), |ui| {
+        ui.add_enabled_ui(!sel.is_empty() && app.archivio_disponibile(), |ui| {
             let incl: Vec<_> = tipo
                 .info()
                 .includibile_in
@@ -245,12 +252,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         .documenti
         .iter()
         .filter(|d| d.tipo == tipo && (app.tutti_anni || d.data.year() == app.anno))
-        .filter(|d| {
-            contiene(
-                &format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note),
-                &app.cerca,
-            )
-        })
+        .filter(|d| corrisponde_ricerca(d, &app.cerca))
         .collect();
     elenco.sort_by(|a, b| b.data.cmp(&a.data).then(b.numero.cmp(&a.numero)));
     let righe: Vec<(Documento, fattura_core::calc::Totali, String)> = elenco
@@ -1008,6 +1010,10 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
     }
 
     if salva {
+        if !app.archivio_disponibile() {
+            app.errore("Impossibile salvare: nessun archivio aperto.");
+            return;
+        }
         if d.cliente.denominazione.trim().is_empty() {
             app.errore(if vendita {
                 "Scegli il cliente"
@@ -1038,6 +1044,9 @@ pub fn scheda_documento(app: &mut App, ui: &mut Ui) {
             // documento non viene duplicato al secondo tentativo
             app.editor = Editor::Documento(Box::new(saved));
             return;
+        }
+        if !app.tutti_anni && matches!(app.sezione, Sezione::Vendite | Sezione::Acquisti) {
+            app.anno = saved.data.year();
         }
         app.info("Documento salvato");
         if azione_stampa {
@@ -1297,6 +1306,52 @@ fn righe_ui(ui: &mut Ui, arc: &fattura_core::Archivio, st: &mut StatoDoc, d: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dopo_il_salvataggio_la_lista_mostra_l_anno_del_nuovo_documento() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = App::new(&cc, None, Some("non-salvato.png".into()), Some("home".into()));
+        app.arc = Default::default();
+        app.anno = 2023;
+        app.tutti_anni = false;
+        let data = chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
+        let mut d = app.arc.nuovo_documento(TipoDoc::I, data);
+        d.cliente.denominazione = "Cliente di prova".into();
+        app.apri_documento(d);
+
+        let fotogramma = |app: &mut App, events| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1366.0, 820.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| scheda_documento(app, ui));
+            output.textures_delta.clear();
+            output.shapes.into_iter().find_map(|s| match s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "✔ Salva" => {
+                    Some(t.pos + t.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+        };
+        let pos = fotogramma(&mut app, vec![]).unwrap();
+        fotogramma(&mut app, vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            fotogramma(
+                &mut app,
+                vec![egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        assert!(matches!(app.editor, Editor::Nessuno));
+        assert_eq!(app.anno, 2026);
+        assert_eq!(app.arc.documenti[0].data, data);
+    }
 
     #[test]
     fn esportazione_in_cartella_non_sovrascrive() {

@@ -6,6 +6,16 @@ use fattura_core::{Anagrafica, TipoAnagrafica, TipoDoc};
 use crate::app::{App, Azione, Editor, StoricoCliente};
 use crate::widgets::*;
 
+pub fn corrisponde_ricerca(a: &Anagrafica, cerca: &str) -> bool {
+    contiene(
+        &format!(
+            "{} {} {} {} {}",
+            a.codice, a.denominazione, a.citta, a.partita_iva, a.email
+        ),
+        cerca,
+    )
+}
+
 pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
     match &app.editor {
         Editor::Anagrafica(_) => return scheda_anagrafica(app, ui, clienti),
@@ -63,16 +73,12 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
                 }
             }
             let tipo = if clienti { TipoDoc::I } else { TipoDoc::H };
-            if !app.tipi_nascosti.contains(&tipo) && pulsante(ui, "🗋 Nuovo documento") {
+            if app.archivio_disponibile() && !app.tipi_nascosti.contains(&tipo) && pulsante(ui, "🗋 Nuovo documento")
+            {
                 if let Some(a) = &sel {
                     let mut d = app.arc.nuovo_documento(tipo, app.oggi());
                     app.arc.imposta_cliente(&mut d, a.id);
-                    app.editor = Editor::Documento(Box::new(d));
-                    app.vai(if clienti {
-                        crate::app::Sezione::Vendite
-                    } else {
-                        crate::app::Sezione::Acquisti
-                    });
+                    app.apri_documento(d);
                 }
             }
         });
@@ -93,15 +99,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
                 a.tipo.is_fornitore()
             }
         })
-        .filter(|a| {
-            contiene(
-                &format!(
-                    "{} {} {} {} {}",
-                    a.codice, a.denominazione, a.citta, a.partita_iva, a.email
-                ),
-                &app.cerca,
-            )
-        })
+        .filter(|a| corrisponde_ricerca(a, &app.cerca))
         .cloned()
         .collect();
 
