@@ -5,9 +5,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::db::SqliteStore;
+use chrono::Datelike;
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId, RichText, TextStyle};
 use fattura_core::store::Store;
-use fattura_core::{Anagrafica, Archivio, Articolo, Documento, TipoDoc};
+use fattura_core::{tipi::Area, Anagrafica, Archivio, Articolo, Documento, TipoDoc};
 
 use crate::sistema;
 use crate::widgets::*;
@@ -15,6 +16,7 @@ use crate::widgets::*;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sezione {
     Home,
+    Riepilogo,
     Clienti,
     Fornitori,
     Prodotti,
@@ -44,6 +46,7 @@ impl Sezione {
     pub fn nome(self) -> &'static str {
         match self {
             Sezione::Home => "Home",
+            Sezione::Riepilogo => "Riepilogo",
             Sezione::Clienti => "Clienti",
             Sezione::Fornitori => "Fornitori",
             Sezione::Prodotti => "Prodotti",
@@ -58,7 +61,7 @@ impl Sezione {
     }
     pub fn icona(self) -> &'static str {
         match self {
-            Sezione::Home => "🏠",
+            Sezione::Home | Sezione::Riepilogo => "🏠",
             Sezione::Clienti => "👤",
             Sezione::Fornitori => "🚚",
             Sezione::Prodotti => "📦",
@@ -74,6 +77,7 @@ impl Sezione {
     fn da_nome(s: &str) -> Option<Sezione> {
         Self::ALL
             .into_iter()
+            .chain([Sezione::Riepilogo])
             .find(|x| x.nome().eq_ignore_ascii_case(s) || format!("{:?}", x).eq_ignore_ascii_case(s))
     }
 }
@@ -100,6 +104,7 @@ pub struct App {
     pub messaggio: Option<(String, bool)>,
     pub conferma: Option<(String, Azione)>,
     pub primo_avvio: bool,
+    pub riepilogo_all_avvio: bool,
     // filtri e selezioni per le liste
     pub cerca: String,
     pub sel_anag: Option<u64>,
@@ -145,6 +150,17 @@ impl App {
         imposta_stile(&cc.egui_ctx);
         let mut primo_avvio = false;
         let mut messaggio = None;
+        let riepilogo_all_avvio = if screenshot.is_some() {
+            false
+        } else {
+            match sistema::leggi_riepilogo_all_avvio(&sistema::cartella_dati()) {
+                Ok(riepilogo) => riepilogo,
+                Err(e) => {
+                    messaggio = Some((format!("Impossibile leggere la vista iniziale: {e}"), true));
+                    false
+                }
+            }
+        };
         let (tipi_nascosti, tipi_nascosti_errore) = if screenshot.is_some() {
             (BTreeSet::new(), None)
         } else {
@@ -190,6 +206,8 @@ impl App {
             .and_then(Sezione::da_nome)
             .unwrap_or(if screenshot.is_some() {
                 Sezione::Vendite
+            } else if riepilogo_all_avvio {
+                Sezione::Riepilogo
             } else {
                 Sezione::Home
             });
@@ -212,6 +230,7 @@ impl App {
             messaggio,
             conferma: None,
             primo_avvio,
+            riepilogo_all_avvio,
             cerca: String::new(),
             sel_anag: None,
             sel_art: None,
@@ -236,6 +255,16 @@ impl App {
 
     pub fn oggi(&self) -> chrono::NaiveDate {
         oggi()
+    }
+
+    pub fn imposta_riepilogo_all_avvio(&mut self, riepilogo: bool) {
+        if self.screenshot.is_none() {
+            if let Err(e) = sistema::salva_riepilogo_all_avvio(&sistema::cartella_dati(), riepilogo) {
+                self.errore(format!("Impossibile salvare la vista iniziale: {e}"));
+                return;
+            }
+        }
+        self.riepilogo_all_avvio = riepilogo;
     }
 
     pub fn imposta_tipi_nascosti(&mut self, tipi: BTreeSet<TipoDoc>) {
@@ -356,12 +385,32 @@ impl App {
     }
 
     pub fn vai(&mut self, s: Sezione) {
-        if self.sezione != s {
+        if s == Sezione::Home {
+            self.messaggio = None;
+        }
+        if self.sezione != s || s == Sezione::Home {
             self.sezione = s;
             self.cerca.clear();
+            self.stato.ricerca_home = None;
             self.sel_docs.clear();
             self.mostra_tipi_nascosti = false;
         }
+    }
+
+    pub fn apri_documento(&mut self, d: Documento) {
+        let sezione = if d.tipo.info().area == Area::Vendite {
+            self.tipo_vendite = d.tipo;
+            Sezione::Vendite
+        } else {
+            self.tipo_acquisti = d.tipo;
+            Sezione::Acquisti
+        };
+        self.vai(sezione);
+        if d.id != 0 && !self.tutti_anni {
+            self.anno = d.data.year();
+        }
+        self.doc_ui = Default::default();
+        self.editor = Editor::Documento(Box::new(d));
     }
 
     fn nav(&mut self, ui: &mut egui::Ui) {
@@ -379,7 +428,7 @@ impl App {
         visuali.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, chiaro);
         visuali.widgets.active = visuali.widgets.hovered;
         for s in Sezione::ALL {
-            let sel = self.sezione == s;
+            let sel = self.sezione == s || (s == Sezione::Home && self.sezione == Sezione::Riepilogo);
             let colore = if sel { NAV_BG } else { chiaro };
             let txt = RichText::new(format!("{}   {}", s.icona(), s.nome())).color(colore);
             let r = ui.add_sized(
@@ -556,21 +605,23 @@ impl eframe::App for App {
                             ui.label(RichText::new("Pronto").color(GRIGIO));
                         }
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let p = self
-                            .percorso
-                            .as_ref()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_else(|| {
-                                if self.screenshot.is_some() {
-                                    "Archivio d'esempio (non salvato)".into()
-                                } else {
-                                    "Nessun archivio aperto".into()
-                                }
-                            });
-                        ui.add(egui::Label::new(RichText::new(&p).small().color(GRIGIO)).truncate())
-                            .on_hover_text(p);
-                    });
+                    if self.sezione != Sezione::Home {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let p = self
+                                .percorso
+                                .as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|| {
+                                    if self.screenshot.is_some() {
+                                        "Archivio d'esempio (non salvato)".into()
+                                    } else {
+                                        "Nessun archivio aperto".into()
+                                    }
+                                });
+                            ui.add(egui::Label::new(RichText::new(&p).small().color(GRIGIO)).truncate())
+                                .on_hover_text(p);
+                        });
+                    }
                 });
             });
 
@@ -582,6 +633,7 @@ impl eframe::App for App {
             )
             .show(ui, |ui| match self.sezione {
                 Sezione::Home => crate::ui_altro::home(self, ui),
+                Sezione::Riepilogo => crate::ui_altro::riepilogo(self, ui),
                 Sezione::Clienti => crate::ui_anag::sezione(self, ui, true),
                 Sezione::Fornitori => crate::ui_anag::sezione(self, ui, false),
                 Sezione::Prodotti => crate::ui_art::sezione(self, ui),

@@ -62,6 +62,22 @@ pub fn ricorda_archivio(p: &Path) {
     let _ = std::fs::write(cartella_dati().join("ultimo.txt"), p.display().to_string());
 }
 
+pub fn leggi_riepilogo_all_avvio(cartella: &Path) -> io::Result<bool> {
+    match std::fs::read_to_string(cartella.join("vista-iniziale.txt")) {
+        Ok(vista) => Ok(vista.trim() == "riepilogo"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+pub fn salva_riepilogo_all_avvio(cartella: &Path, riepilogo: bool) -> io::Result<()> {
+    std::fs::create_dir_all(cartella)?;
+    let mut file = tempfile::NamedTempFile::new_in(cartella)?;
+    writeln!(file, "{}", if riepilogo { "riepilogo" } else { "home" })?;
+    file.persist(cartella.join("vista-iniziale.txt"))?;
+    Ok(())
+}
+
 /// Legge i tipi di documento nascosti. Un file mancante vale come «nessun tipo nascosto»;
 /// gli altri errori vengono restituiti, così il chiamante non scambia un file illeggibile
 /// per una preferenza vuota (e non lo sovrascrive al primo salvataggio).
@@ -123,6 +139,19 @@ pub fn file_temporaneo(nome: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vista_iniziale_predefinita_e_salvata() {
+        let cartella = tempfile::tempdir().unwrap();
+        let percorso = cartella.path();
+        assert!(!leggi_riepilogo_all_avvio(percorso).unwrap());
+
+        salva_riepilogo_all_avvio(percorso, true).unwrap();
+        assert!(leggi_riepilogo_all_avvio(percorso).unwrap());
+
+        salva_riepilogo_all_avvio(percorso, false).unwrap();
+        assert!(!leggi_riepilogo_all_avvio(percorso).unwrap());
+    }
 
     #[test]
     fn tipi_nascosti_si_salvano_e_si_possono_azzerare() {

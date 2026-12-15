@@ -20,6 +20,13 @@ pub struct StatoDoc {
     mostra_totali: bool,
 }
 
+pub fn corrisponde_ricerca(d: &Documento, cerca: &str) -> bool {
+    contiene(
+        &format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note),
+        cerca,
+    )
+}
+
 pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
     if let Editor::Documento(_) = &app.editor {
         scheda_documento(app, ui);
@@ -128,8 +135,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
     ui.horizontal_wrapped(|ui| {
         if visibile && pulsante_primario(ui, "+ Nuovo") {
             let d = app.arc.nuovo_documento(tipo, app.oggi());
-            app.doc_ui = StatoDoc::default();
-            app.editor = Editor::Documento(Box::new(d));
+            app.apri_documento(d);
         }
         let sel: Vec<Documento> = app
             .sel_docs
@@ -245,12 +251,7 @@ pub fn sezione(app: &mut App, ui: &mut Ui, vendite: bool) {
         .documenti
         .iter()
         .filter(|d| d.tipo == tipo && (app.tutti_anni || d.data.year() == app.anno))
-        .filter(|d| {
-            contiene(
-                &format!("{} {} {}", d.numero_completo(), d.cliente.denominazione, d.note),
-                &app.cerca,
-            )
-        })
+        .filter(|d| corrisponde_ricerca(d, &app.cerca))
         .collect();
     elenco.sort_by(|a, b| b.data.cmp(&a.data).then(b.numero.cmp(&a.numero)));
     let righe: Vec<(Documento, fattura_core::calc::Totali, String)> = elenco
