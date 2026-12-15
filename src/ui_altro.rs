@@ -88,6 +88,14 @@ pub fn home(app: &mut App, ui: &mut Ui) {
     ui.label(RichText::new(data_it(app.oggi())).color(GRIGIO));
     ui.add_space(12.0);
 
+    if !app.archivio_disponibile() {
+        ui.label("Apri un archivio per creare e consultare i documenti.");
+        if pulsante_primario(ui, "Apri archivio…") {
+            app.seleziona_archivio();
+        }
+        return;
+    }
+
     let mut cerca = None;
     ui.horizontal_wrapped(|ui| {
         for (titolo, tipo) in [("Nuova fattura", TipoDoc::I), ("Nuovo preventivo", TipoDoc::Q)] {
@@ -1159,9 +1167,7 @@ pub fn impostazioni(app: &mut App, ui: &mut Ui) {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if pulsante(ui, "📂 Apri archivio...") {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("Archivio", &["sqlite"]).pick_file() {
-                            app.apri_archivio(p);
-                        }
+                        app.seleziona_archivio();
                     }
                     if pulsante(ui, "🗋 Nuovo archivio vuoto...") {
                         if let Some(p) = rfd::FileDialog::new().set_file_name("archivio.sqlite").save_file() {

@@ -318,13 +318,22 @@ impl App {
         true
     }
 
-    /// Salva l'archivio dopo ogni modifica confermata.
-    /// Scrive le modifiche nell'archivio; `false` se non è riuscito (l'errore è già nel
-    /// messaggio e le modifiche restano da salvare).
+    pub fn archivio_disponibile(&self) -> bool {
+        self.store.is_some() || self.screenshot.is_some()
+    }
+
+    /// Scrive le modifiche nell'archivio. In caso di errore le lascia da salvare.
     pub fn salva(&mut self) -> bool {
-        if let Some(st) = &self.store {
-            if let Err(e) = st.salva(&mut self.arc) {
-                self.messaggio = Some((format!("Errore di salvataggio: {e}"), true));
+        match &self.store {
+            Some(st) => {
+                if let Err(e) = st.salva(&mut self.arc) {
+                    self.errore(format!("Errore di salvataggio: {e}"));
+                    return false;
+                }
+            }
+            None if self.screenshot.is_some() => {}
+            None => {
+                self.errore("Impossibile salvare: nessun archivio aperto.");
                 return false;
             }
         }
@@ -337,6 +346,12 @@ impl App {
 
     pub fn errore(&mut self, s: impl Into<String>) {
         self.messaggio = Some((s.into(), true));
+    }
+
+    pub fn seleziona_archivio(&mut self) {
+        if let Some(p) = rfd::FileDialog::new().add_filter("Archivio", &["sqlite"]).pick_file() {
+            self.apri_archivio(p);
+        }
     }
 
     pub fn apri_archivio(&mut self, p: PathBuf) {
@@ -649,6 +664,25 @@ impl eframe::App for App {
         self.conferme(&ctx);
         self.primo_avvio_ui(&ctx);
         crate::ui_import::finestra(self, &ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn salvataggio_senza_archivio_ammesso_solo_per_screenshot() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx);
+        let mut app = App::new(&cc, None, Some("non-salvato.png".into()), None);
+        assert!(app.archivio_disponibile());
+        assert!(app.salva());
+
+        app.screenshot = None;
+        assert!(!app.archivio_disponibile());
+        assert!(!app.salva());
+        assert!(matches!(&app.messaggio, Some((testo, true)) if testo.contains("nessun archivio aperto")));
     }
 }
 

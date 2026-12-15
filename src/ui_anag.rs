@@ -73,16 +73,12 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
                 }
             }
             let tipo = if clienti { TipoDoc::I } else { TipoDoc::H };
-            if !app.tipi_nascosti.contains(&tipo) && pulsante(ui, "🗋 Nuovo documento") {
+            if app.archivio_disponibile() && !app.tipi_nascosti.contains(&tipo) && pulsante(ui, "🗋 Nuovo documento")
+            {
                 if let Some(a) = &sel {
                     let mut d = app.arc.nuovo_documento(tipo, app.oggi());
                     app.arc.imposta_cliente(&mut d, a.id);
-                    app.editor = Editor::Documento(Box::new(d));
-                    app.vai(if clienti {
-                        crate::app::Sezione::Vendite
-                    } else {
-                        crate::app::Sezione::Acquisti
-                    });
+                    app.apri_documento(d);
                 }
             }
         });
