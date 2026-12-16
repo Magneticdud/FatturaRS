@@ -91,6 +91,7 @@ pub enum Editor {
 }
 
 pub struct StoricoCliente {
+    pub filtro_tipo: Option<TipoDoc>,
     pub id: u64,
     pub scheda: Option<Box<Anagrafica>>,
 }

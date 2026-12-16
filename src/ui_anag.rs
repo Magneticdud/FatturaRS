@@ -57,7 +57,11 @@ pub fn sezione(app: &mut App, ui: &mut Ui, clienti: bool) {
             }
             if clienti && pulsante(ui, "Documenti") {
                 if let Some(a) = &sel {
-                    app.editor = Editor::StoricoCliente(StoricoCliente { id: a.id, scheda: None });
+                    app.editor = Editor::StoricoCliente(StoricoCliente {
+                        id: a.id,
+                        scheda: None,
+                        filtro_tipo: None,
+                    });
                 }
             }
             if pulsante(ui, "🗑 Elimina") {
@@ -168,17 +172,40 @@ fn documenti_cliente(app: &mut App, ui: &mut Ui, id: u64) {
     ui.label(RichText::new(&cliente.denominazione).strong());
     ui.add_space(6.0);
 
+    let Editor::StoricoCliente(storico) = &mut app.editor else {
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Tipo documento");
+        egui::ComboBox::from_id_salt(("tipo_documento_cliente", id))
+            .selected_text(storico.filtro_tipo.map_or("Tutti", |tipo| tipo.info().nome))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut storico.filtro_tipo, None, "Tutti");
+                for tipo in TipoDoc::ALL {
+                    ui.selectable_value(&mut storico.filtro_tipo, Some(tipo), tipo.info().nome);
+                }
+            });
+    });
+    let filtro_tipo = storico.filtro_tipo;
+
     let mut documenti: Vec<_> = app
         .arc
         .documenti
         .iter()
-        .filter(|d| d.id_anagrafica == Some(id))
+        .filter(|d| d.id_anagrafica == Some(id) && filtro_tipo.is_none_or(|tipo| d.tipo == tipo))
         .collect();
     documenti.sort_unstable_by_key(|d| std::cmp::Reverse((d.data, d.numero, d.id)));
     let mut apri = None;
     scheda(ui, |ui| {
         if documenti.is_empty() {
-            ui.label(RichText::new("Nessun documento per questo cliente.").color(GRIGIO));
+            ui.label(
+                RichText::new(if filtro_tipo.is_some() {
+                    "Nessun documento di questo tipo per questo cliente."
+                } else {
+                    "Nessun documento per questo cliente."
+                })
+                .color(GRIGIO),
+            );
             return;
         }
         egui::ScrollArea::vertical()
@@ -317,6 +344,7 @@ fn scheda_anagrafica(app: &mut App, ui: &mut Ui, clienti: bool) {
             app.editor = Editor::StoricoCliente(StoricoCliente {
                 id,
                 scheda: Some(scheda),
+                filtro_tipo: None,
             });
         }
         return;
@@ -467,7 +495,15 @@ mod tests {
     }
 
     fn premi(app: &mut App, ctx: &egui::Context, testo: &str) {
-        let pos = fotogramma(app, ctx, vec![])
+        premi_voce(app, ctx, testo, false);
+    }
+
+    fn premi_voce(app: &mut App, ctx: &egui::Context, testo: &str, ultima: bool) {
+        let mut voci = fotogramma(app, ctx, vec![]);
+        if ultima {
+            voci.reverse();
+        }
+        let pos = voci
             .into_iter()
             .find(|(t, _)| t == testo)
             .unwrap_or_else(|| panic!("Pulsante non trovato: {testo}"))
@@ -519,6 +555,24 @@ mod tests {
         let preventivo = testi.iter().position(|t| t == "Preventivo").unwrap();
         assert!(fattura < preventivo);
         assert_eq!(testi.iter().filter(|t| *t == "Apri").count(), 2);
+        premi(&mut app, &ctx, "Tutti");
+        premi_voce(&mut app, &ctx, "Preventivo", true);
+        let testi = fotogramma(&mut app, &ctx, vec![]);
+        assert_eq!(testi.iter().filter(|(t, _)| t == "Apri").count(), 1);
+        assert!(!testi.iter().any(|(t, _)| t == "Fattura"));
+        premi(&mut app, &ctx, "Apri");
+        assert!(matches!(&app.editor, Editor::Documento(d) if d.tipo == TipoDoc::Q));
+        premi(&mut app, &ctx, "Annulla");
+        assert!(matches!(&app.editor, Editor::StoricoCliente(s) if s.filtro_tipo == Some(TipoDoc::Q)));
+        premi(&mut app, &ctx, "Preventivo");
+        premi(&mut app, &ctx, "Tutti");
+        assert_eq!(
+            fotogramma(&mut app, &ctx, vec![])
+                .iter()
+                .filter(|(t, _)| t == "Apri")
+                .count(),
+            2
+        );
         premi(&mut app, &ctx, "Indietro");
         premi(&mut app, &ctx, "✏ Modifica");
         if let Editor::Anagrafica(a) = &mut app.editor {
