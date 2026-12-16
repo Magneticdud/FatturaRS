@@ -163,5 +163,5 @@ pub fn pulsante_primario(ui: &mut Ui, testo: &str) -> bool {
 }
 
 pub fn contiene(hay: &str, needle: &str) -> bool {
-    needle.is_empty() || hay.to_lowercase().contains(&needle.to_lowercase())
+    fattura_core::ricerca::contiene(hay, needle)
 }
