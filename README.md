@@ -12,7 +12,7 @@ Usavo EasyFatt da un decennio ma TeamSystem nel corso degli anni ha quintuplicat
 
 Ogni tanto però mi faceva comodo vedere i vecchi dati di EasyFatt quindi ho chiesto a Claude Code di creare un visualizzatore di database EasyFatt.
 
-Questo programma può importare in modo **unidirezionale** i dati del database di EasyFatt e converte in sqlite il vecchio database FirebirdSQL 2.5 che usava EasyFatt (EOL da almeno decennio). Non è prevista la sincronizzazione bidirezionale in quanto non utilizzo più quel programma.
+Questo programma può importare in modo **unidirezionale** i dati del database di EasyFatt e converte in sqlite il vecchio database FirebirdSQL 2.5 che usava EasyFatt (EOL da almeno un decennio). Non è prevista la sincronizzazione bidirezionale in quanto non utilizzo più quel programma.
 
 C'è bisogno di scaricare il binario di FirebirdSQL 2.5, le istruzioni sono qui sotto nella sezione "Importare un archivio EasyFatt".
 
