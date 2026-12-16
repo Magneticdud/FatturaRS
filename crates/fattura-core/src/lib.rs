@@ -13,6 +13,7 @@ pub mod easyfatt;
 pub mod esempio;
 pub mod fatturapa;
 pub mod model;
+pub mod ricerca;
 pub mod scadenze;
 pub mod stampa;
 pub mod store;

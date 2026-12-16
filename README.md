@@ -22,6 +22,7 @@ In teoria il programma può generare i file della fatturazione elettronica ma ci
 
 ## Funzioni principali
 
+- Ricerca testuale senza distinzione tra maiuscole e minuscole: `*` separa frammenti in ordine (es. `bigl*500` nei prodotti).
 - Clienti, fornitori, storico dei documenti per cliente e prodotti con tre listini, costo e scorta minima
 - Documenti di vendita, tra cui preventivi, ordini, rapporti di intervento, DDT, pro-forma,
   avvisi di parcella, fatture, fatture accompagnatorie, parcelle, note d'accredito e d'addebito,
