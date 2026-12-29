@@ -2987,11 +2987,10 @@ dependencies = [
 
 [[package]]
 name = "rsfbclient"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1468bd45daede0f4583cd95f20498f25a1587987421642fd334c69f5879c649a"
+checksum = "b269bd1ea6f9b40a35521d18d1bd16f07e1e3a2272a75f4c1f7c8f8884d766d7"
 dependencies = [
- "chrono",
  "lru-cache",
  "percent-encoding",
  "rsfbclient-core",
@@ -3002,11 +3001,10 @@ dependencies = [
 
 [[package]]
 name = "rsfbclient-core"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f8fc5d28fc36d6701339253cc3759b4ffe5a70ba3645ecd034f51f3480b5a00"
+checksum = "cdbcbf5f5ee46c421bda8e69ad37c2aa6b93863dc9939bd43176a4a2c9c1ee40"
 dependencies = [
- "chrono",
  "encoding-next",
  "num_enum 0.5.11",
  "regex",
@@ -3015,9 +3013,9 @@ dependencies = [
 
 [[package]]
 name = "rsfbclient-derive"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb2fac2e56425a29869095636422f47fc7898fa91338bff523cc701d0cf34eb4"
+checksum = "11358ff410fc90f77871b7ccee085c133ea6d156a472c2c6a460fa2cc793ed95"
 dependencies = [
  "quote",
  "syn 1.0.109",
@@ -3025,9 +3023,9 @@ dependencies = [
 
 [[package]]
 name = "rsfbclient-native"
-version = "0.30.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2380e478acf0ae078069155e17d94d635b2170abeff1fdfa00feff43f4b63cde"
+checksum = "5c851a573f6c7d6bcd55f3e4965430f5ba4ed85c36e9c1c529349f566adffecd"
 dependencies = [
  "byteorder",
  "glob",
